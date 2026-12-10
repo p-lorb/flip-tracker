@@ -1,0 +1,239 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { supabase, missingEnv } from './supabase'
+import Login from './components/Login'
+import Inventory from './components/Inventory'
+import Dashboard from './components/Dashboard'
+import ItemForm from './components/ItemForm'
+import BundleForm from './components/BundleForm'
+import SellDialog from './components/SellDialog'
+import WithdrawalForm from './components/WithdrawalForm'
+import BuyCheck from './components/BuyCheck'
+import { STATUS_LABEL, fmtDate, peso } from './format'
+
+export default function App() {
+  const [session, setSession] = useState(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [items, setItems] = useState([])
+  const [withdrawals, setWithdrawals] = useState([])
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false)
+  const [buyCheckOpen, setBuyCheckOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [tab, setTab] = useState('inventory')
+  const [editing, setEditing] = useState(null) // null = closed, {} = new item, item = edit
+  const [bundleOpen, setBundleOpen] = useState(false)
+  const [selling, setSelling] = useState(null)
+  const [toast, setToast] = useState('')
+  const toastTimer = useRef(null)
+
+  const showToast = useCallback((message) => {
+    clearTimeout(toastTimer.current)
+    setToast(message)
+    toastTimer.current = setTimeout(() => setToast(''), 2500)
+  }, [])
+
+  useEffect(() => () => clearTimeout(toastTimer.current), [])
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session)
+      setAuthReady(true)
+    })
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    const [itemsRes, withdrawalsRes] = await Promise.all([
+      supabase
+        .from('flip_item_stats')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('flip_withdrawals')
+        .select('*')
+        .order('taken_at', { ascending: false })
+        .order('created_at', { ascending: false }),
+    ])
+    if (itemsRes.error) setError(itemsRes.error.message)
+    else setItems(itemsRes.data || [])
+    if (withdrawalsRes.error) setError((e) => e || `Withdrawals: ${withdrawalsRes.error.message}`)
+    else setWithdrawals(withdrawalsRes.data || [])
+    setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    if (session) load()
+  }, [session, load])
+
+  async function updateItem(id, patch) {
+    setError('')
+    const { error } = await supabase.from('flip_items').update(patch).eq('id', id)
+    if (error) {
+      setError(error.message)
+      return false
+    }
+    await load()
+    return true
+  }
+
+  async function quickStatus(item, status) {
+    if (status === 'sold') {
+      setSelling(item)
+      return
+    }
+    const patch = { status }
+    if (status === 'listed' && !item.listed_at) patch.listed_at = new Date().toISOString()
+    // Undoing a sale clears the sale fields so profit stays correct
+    if (item.status === 'sold') {
+      patch.sold_at = null
+      patch.sold_price = null
+      patch.sell_fees = 0
+      patch.sold_on = null
+    }
+    const ok = await updateItem(item.id, patch)
+    if (ok) {
+      showToast(item.status === 'sold' ? 'Sale undone' : `Marked ${STATUS_LABEL[status].toLowerCase()}`)
+    }
+  }
+
+  async function deleteWithdrawal(w) {
+    if (!window.confirm(`Delete the ${peso(w.amount)} withdrawal from ${fmtDate(w.taken_at)}?`)) return
+    setError('')
+    const { error } = await supabase.from('flip_withdrawals').delete().eq('id', w.id)
+    if (error) return setError(error.message)
+    await load()
+    showToast('Withdrawal deleted')
+  }
+
+  if (missingEnv) {
+    return (
+      <div className="center-screen">
+        <div className="card narrow">
+          <h1 className="brand">flip_tracker</h1>
+          <p>Missing Supabase settings.</p>
+          <p className="muted">
+            Copy <code>.env.example</code> to <code>.env</code>, add your Supabase URL and anon key,
+            then restart <code>npm run dev</code>.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!authReady) return <div className="center-screen muted">Loading…</div>
+  if (!session) return <Login />
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1 className="brand">flip_tracker</h1>
+        <div className="topbar-actions">
+          <button className="btn secondary small" onClick={() => setBuyCheckOpen(true)}>Buy check</button>
+          <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>
+            Log out
+          </button>
+        </div>
+      </header>
+
+      <nav className="tabs">
+        <button className={tab === 'inventory' ? 'tab active' : 'tab'} onClick={() => setTab('inventory')}>
+          Inventory
+        </button>
+        <button className={tab === 'dashboard' ? 'tab active' : 'tab'} onClick={() => setTab('dashboard')}>
+          Dashboard
+        </button>
+      </nav>
+
+      {error && (
+        <div className="error-box">
+          {error}
+          <button className="btn ghost small" onClick={load}>Retry</button>
+        </div>
+      )}
+
+      <main>
+        {tab === 'inventory' ? (
+          <Inventory
+            items={items}
+            loading={loading}
+            onEdit={(item) => setEditing(item)}
+            onQuickStatus={quickStatus}
+            onToast={showToast}
+          />
+        ) : (
+          <Dashboard
+            items={items}
+            withdrawals={withdrawals}
+            onEdit={(item) => setEditing(item)}
+            onAddWithdrawal={() => setWithdrawalOpen(true)}
+            onDeleteWithdrawal={deleteWithdrawal}
+          />
+        )}
+      </main>
+
+      <div className="fab-row">
+        <button className="btn secondary" onClick={() => setBundleOpen(true)}>+ Bundle buy</button>
+        <button className="btn primary" onClick={() => setEditing({})}>+ Item</button>
+      </div>
+
+      {editing && (
+        <ItemForm
+          item={editing}
+          items={items}
+          onClose={() => setEditing(null)}
+          onSaved={async (action) => {
+            setEditing(null)
+            await load()
+            showToast(action === 'deleted' ? 'Deleted' : 'Saved')
+          }}
+        />
+      )}
+
+      {bundleOpen && (
+        <BundleForm
+          items={items}
+          onClose={() => setBundleOpen(false)}
+          onSaved={async () => {
+            setBundleOpen(false)
+            await load()
+            showToast('Bundle saved')
+          }}
+        />
+      )}
+
+      {selling && (
+        <SellDialog
+          item={selling}
+          onClose={() => setSelling(null)}
+          onConfirm={async (patch) => {
+            const ok = await updateItem(selling.id, patch)
+            if (ok) {
+              setSelling(null)
+              showToast('Marked sold')
+            }
+          }}
+        />
+      )}
+
+      {withdrawalOpen && (
+        <WithdrawalForm
+          onClose={() => setWithdrawalOpen(false)}
+          onSaved={async () => {
+            setWithdrawalOpen(false)
+            await load()
+            showToast('Withdrawal added')
+          }}
+        />
+      )}
+
+      {buyCheckOpen && <BuyCheck onClose={() => setBuyCheckOpen(false)} />}
+
+      <div className={toast ? 'toast show' : 'toast'} role="status" aria-live="polite">
+        {toast}
+      </div>
+    </div>
+  )
+}

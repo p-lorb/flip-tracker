@@ -1,0 +1,207 @@
+import { useMemo, useState } from 'react'
+import { STATUS_LABEL, STATUSES, daysSince, fmtDate, isInStock, listingText, needsPriceDrop, peso } from '../format'
+import { copyText } from '../clipboard'
+import { Copy } from 'lucide-react'
+import CategoryIcon from './CategoryIcon'
+import ProfitPill from './ProfitPill'
+
+const FILTERS = ['active', ...STATUSES, 'all']
+
+export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast }) {
+  const [filter, setFilter] = useState('active')
+  const [search, setSearch] = useState('')
+
+  const counts = useMemo(() => {
+    const c = { all: items.length, active: items.filter(isInStock).length }
+    for (const s of STATUSES) c[s] = items.filter((i) => i.status === s).length
+    return c
+  }, [items])
+
+  const summary = useMemo(() => {
+    const stock = items.filter(isInStock)
+    return {
+      capital: stock.reduce((a, i) => a + (Number(i.cost_basis) || 0), 0),
+      count: stock.length,
+      potential: stock
+        .filter((i) => i.list_price != null)
+        .reduce((a, i) => a + (Number(i.list_price) - Number(i.cost_basis)), 0),
+    }
+  }, [items])
+
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return items
+      .filter((i) => (filter === 'all' ? true : filter === 'active' ? isInStock(i) : i.status === filter))
+      .filter((i) =>
+        !q ? true : [i.name, i.brand, i.category].filter(Boolean).some((v) => v.toLowerCase().includes(q))
+      )
+      // Items that need a price drop float to the top
+      .sort((a, b) => Number(needsPriceDrop(b)) - Number(needsPriceDrop(a)))
+  }, [items, filter, search])
+
+  return (
+    <section>
+      <div className="summary">
+        <div>
+          <span className="label">Capital in stock</span>
+          <span className="summary-value">{peso(summary.capital)}</span>
+        </div>
+        <div>
+          <span className="label">In stock</span>
+          <span className="summary-value">{summary.count} {summary.count === 1 ? 'item' : 'items'}</span>
+        </div>
+        <div>
+          <span className="label">Potential profit</span>
+          <span className={summary.potential < 0 ? 'summary-value neg' : 'summary-value pos'}>{peso(summary.potential)}</span>
+        </div>
+      </div>
+
+      <input
+        className="search"
+        placeholder="Search name, brand, category"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+
+      <div className="chips">
+        {FILTERS.map((f) => (
+          <button key={f} className={filter === f ? 'chip active' : 'chip'} onClick={() => setFilter(f)}>
+            {f === 'active' ? 'In stock' : f === 'all' ? 'All' : STATUS_LABEL[f]} <span>{counts[f]}</span>
+          </button>
+        ))}
+      </div>
+
+      {loading && items.length === 0 && <p className="muted">Loading items…</p>}
+      {!loading && shown.length === 0 && <p className="muted">Nothing here yet.</p>}
+
+      <div className="list">
+        {shown.map((item) => (
+          <ItemCard key={item.id} item={item} onEdit={onEdit} onQuickStatus={onQuickStatus} onToast={onToast} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+// Days-in-stock chip colour: green under 14 days, amber 14 to 30, red over 30
+function ageTone(days) {
+  if (days < 14) return 'fresh'
+  if (days <= 30) return 'aging'
+  return 'stale'
+}
+
+function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
+  const drop = needsPriceDrop(item)
+  const sinceChange = daysSince(item.price_changed_at || item.listed_at)
+  const sold = item.status === 'sold'
+  const price = sold ? item.sold_price : item.list_price
+  const noPrice = !sold && item.list_price == null
+
+  // An item can't be listed without a price, so send the user to the form to add one
+  function markListed() {
+    if (item.list_price == null) {
+      onToast('Add a list price first')
+      onEdit(item)
+    } else {
+      onQuickStatus(item, 'listed')
+    }
+  }
+
+  async function copyListing() {
+    const ok = await copyText(listingText(item))
+    onToast(ok ? 'Listing copied' : "Couldn't copy the listing")
+  }
+  const profit = sold
+    ? item.profit
+    : item.list_price != null ? Number(item.list_price) - Number(item.cost_basis) : null
+
+  const chips = []
+  if (item.bought_at) chips.push({ key: 'bought', text: `Bought ${fmtDate(item.bought_at)}` })
+  if (sold && item.sold_at) chips.push({ key: 'sold', text: `Sold ${fmtDate(item.sold_at)}` })
+  if (sold && item.days_held != null) chips.push({ key: 'held', text: `Held ${item.days_held}d` })
+  if (isInStock(item) && item.days_held != null) {
+    chips.push({ key: 'stock', text: `In stock ${item.days_held}d`, tone: ageTone(item.days_held) })
+  }
+  if (item.days_listed != null) chips.push({ key: 'listed', text: `Listed ${item.days_listed}d ago` })
+
+  return (
+    <article className={drop ? 'item-card flagged' : 'item-card'}>
+      <button className="item-main" onClick={() => onEdit(item)}>
+        <div className="item-top">
+          <h3>
+            <CategoryIcon category={item.category} />
+            <span>{item.name}</span>
+          </h3>
+          <span className={`status s-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+        </div>
+        <p className="muted small">{[item.brand, item.category, item.condition].filter(Boolean).join(' · ')}</p>
+
+        <div className="price-row">
+          <div className="price-block">
+            <span className="label">{sold ? 'Sold for' : 'List price'}</span>
+            {noPrice
+              ? <span className="muted no-price">No price yet</span>
+              : <span className="price">{peso(price)}</span>}
+            <span className="muted cost">Cost {peso(item.cost_basis)}</span>
+          </div>
+          {!noPrice && <ProfitPill profit={profit} cost={item.cost_basis} label={sold ? 'Profit' : 'If sold'} />}
+        </div>
+
+        {chips.length > 0 && (
+          <div className="meta-chips">
+            {chips.map((c) => (
+              <span key={c.key} className={c.tone ? `mchip ${c.tone}` : 'mchip'}>{c.text}</span>
+            ))}
+          </div>
+        )}
+        {!item.checks_passed && item.status !== 'sold' && item.status !== 'kept' && (
+          <p className="warn small">Not tested yet</p>
+        )}
+        {drop && (
+          <p className="warn small">
+            No sale or price change in {sinceChange}d.{' '}
+            {item.floor_price != null ? `Consider dropping toward ${peso(item.floor_price)}.` : 'Consider a price drop.'}
+          </p>
+        )}
+      </button>
+
+      <div className="actions">
+        {isInStock(item) && (
+          <button className="btn ghost small copy-btn" onClick={copyListing}>
+            <Copy size={14} aria-hidden="true" /> Copy listing
+          </button>
+        )}
+        {(item.status === 'bought' || item.status === 'testing') && (
+          <>
+            {item.status === 'bought' && (
+              <button className="btn ghost small" onClick={() => onQuickStatus(item, 'testing')}>Testing</button>
+            )}
+            <button className="btn secondary small" onClick={markListed}>Mark listed</button>
+          </>
+        )}
+        {item.status === 'listed' && (
+          <>
+            <button className="btn ghost small" onClick={() => onQuickStatus(item, 'reserved')}>Reserved</button>
+            <button className="btn primary small" onClick={() => onQuickStatus(item, 'sold')}>Sold</button>
+          </>
+        )}
+        {item.status === 'reserved' && (
+          <>
+            <button className="btn ghost small" onClick={() => onQuickStatus(item, 'listed')}>Back to listed</button>
+            <button className="btn primary small" onClick={() => onQuickStatus(item, 'sold')}>Sold</button>
+          </>
+        )}
+        {item.status === 'sold' && (
+          <button
+            className="btn ghost small"
+            onClick={() => {
+              if (window.confirm('Undo this sale and move it back to listed?')) onQuickStatus(item, 'listed')
+            }}
+          >
+            Undo sale
+          </button>
+        )}
+      </div>
+    </article>
+  )
+}
