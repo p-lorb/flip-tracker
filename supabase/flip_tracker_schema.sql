@@ -1,6 +1,36 @@
--- Flip Tracker schema (already run on the Lovelyn It Supabase project on 2026-12-10).
--- Kept here for reference and for setting up a fresh project. Do not run it twice.
+-- Flip Tracker: complete database schema (structure only, no data).
+--
+-- Use this to set up the Flip Tracker on a fresh Supabase project.
+-- It matches the live database as of Dec 13, 2026 (the original schema plus
+-- the dates/days-held, withdrawals and settings migrations).
+--
+-- Requires: public.admin_users (user_id uuid) from the Lovelyn It project.
+-- Only users listed there can read or change any flip_ data.
+--
+-- Runs in one transaction: if anything fails, nothing is created.
 
+begin;
+
+-- Admin check -------------------------------------------------------------
+-- security definer lets RLS policies check admin_users without giving
+-- logged-in users direct read access to that table.
+create or replace function public.flip_is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.admin_users
+    where user_id = auth.uid()
+  );
+$$;
+
+revoke all on function public.flip_is_admin() from public, anon;
+grant execute on function public.flip_is_admin() to authenticated;
+
+-- Bundle purchases --------------------------------------------------------
 create table public.flip_lots (
   id uuid primary key default gen_random_uuid(),
   seller text,
@@ -13,6 +43,7 @@ create table public.flip_lots (
   created_at timestamptz not null default now()
 );
 
+-- Items -------------------------------------------------------------------
 create table public.flip_items (
   id uuid primary key default gen_random_uuid(),
   lot_id uuid references public.flip_lots(id) on delete set null,
@@ -35,7 +66,8 @@ create table public.flip_items (
   test_notes text,
   notes text,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  bought_at date
 );
 
 create index on public.flip_items (status);
@@ -49,26 +81,78 @@ create trigger flip_items_touch
 before update on public.flip_items
 for each row execute function public.flip_touch_updated_at();
 
+-- Computed numbers (profit and day counts, in Philippine time) -------------
 create view public.flip_item_stats
 with (security_invoker = true) as
 select i.*,
   case when i.status = 'sold'
     then i.sold_price - i.sell_fees - i.cost_basis end as profit,
-  case when i.sold_at is not null and i.listed_at is not null
-    then i.sold_at::date - i.listed_at::date end as days_to_sell,
+  case when i.status = 'sold' and i.sold_at is not null and i.listed_at is not null
+    then (i.sold_at at time zone 'Asia/Manila')::date
+       - (i.listed_at at time zone 'Asia/Manila')::date end as days_to_sell,
   case when i.status in ('listed','reserved') and i.listed_at is not null
-    then current_date - i.listed_at::date end as days_listed
+    then (now() at time zone 'Asia/Manila')::date
+       - (i.listed_at at time zone 'Asia/Manila')::date end as days_listed,
+  case
+    when i.bought_at is null then null
+    when i.status = 'sold' then
+      case when i.sold_at is not null
+        then (i.sold_at at time zone 'Asia/Manila')::date - i.bought_at end
+    else (now() at time zone 'Asia/Manila')::date - i.bought_at
+  end as days_held
 from public.flip_items i;
 
+-- Money taken out of the business -----------------------------------------
+create table public.flip_withdrawals (
+  id uuid primary key default gen_random_uuid(),
+  amount numeric not null check (amount > 0),
+  note text,
+  taken_at date not null default current_date,
+  created_at timestamptz not null default now()
+);
+
+-- App settings (e.g. monthly_goal), shared across devices ------------------
+-- The app falls back to a ₱1,300 goal when no row exists.
+create table public.flip_settings (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Row level security: admin only ------------------------------------------
 alter table public.flip_lots enable row level security;
 alter table public.flip_items enable row level security;
+alter table public.flip_withdrawals enable row level security;
+alter table public.flip_settings enable row level security;
 
 create policy "admins manage flip lots" on public.flip_lots
   for all to authenticated
-  using (exists (select 1 from public.admin_users a where a.user_id = auth.uid()))
-  with check (exists (select 1 from public.admin_users a where a.user_id = auth.uid()));
+  using ((select public.flip_is_admin()))
+  with check ((select public.flip_is_admin()));
 
 create policy "admins manage flip items" on public.flip_items
   for all to authenticated
-  using (exists (select 1 from public.admin_users a where a.user_id = auth.uid()))
-  with check (exists (select 1 from public.admin_users a where a.user_id = auth.uid()));
+  using ((select public.flip_is_admin()))
+  with check ((select public.flip_is_admin()));
+
+create policy "admins manage withdrawals" on public.flip_withdrawals
+  for all to authenticated
+  using ((select public.flip_is_admin()))
+  with check ((select public.flip_is_admin()));
+
+create policy "admins manage flip settings" on public.flip_settings
+  for all to authenticated
+  using (public.flip_is_admin())
+  with check (public.flip_is_admin());
+
+-- Grants: logged-in users only (RLS still decides which rows) -------------
+revoke all on public.flip_lots, public.flip_items, public.flip_withdrawals,
+  public.flip_settings, public.flip_item_stats from anon;
+
+grant select, insert, update, delete
+  on public.flip_lots, public.flip_items, public.flip_withdrawals, public.flip_settings
+  to authenticated;
+
+grant select on public.flip_item_stats to authenticated;
+
+commit;

@@ -52,14 +52,13 @@ The repo includes `wrangler.jsonc`, which serves the built `dist` folder as stat
 - Build variables: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. Vite bakes these in at build time,
   so they must be build variables, not runtime ones.
 
-## Database migrations
+## Database setup
 
-Run these in the Supabase SQL editor, in order:
+On a fresh Supabase project, run `supabase/flip_tracker_schema.sql` once in the SQL editor.
+It creates every table, the `flip_item_stats` view, the `flip_is_admin()` function, RLS policies and grants
+in one transaction. It needs the `admin_users` table from Lovelyn It to exist first.
 
-1. `supabase/flip_tracker_schema.sql`: tables, the `flip_item_stats` view and RLS
-2. `supabase/004_flip_settings.sql`: the `flip_settings` table for the monthly goal
-
-Until `flip_settings` exists the app uses the default ₱1,300 goal, and saving a new goal shows an error.
+The file is structure only, with no data. With no saved goal, the app uses a ₱1,300 monthly goal.
 
 ## Security
 
