@@ -4,10 +4,11 @@ import { copyText } from '../clipboard'
 import { Copy } from 'lucide-react'
 import CategoryIcon from './CategoryIcon'
 import ProfitPill from './ProfitPill'
+import GoalBar from './GoalBar'
 
 const FILTERS = ['active', ...STATUSES, 'all']
 
-export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast }) {
+export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast, month, goal, onEditGoal }) {
   const [filter, setFilter] = useState('active')
   const [search, setSearch] = useState('')
 
@@ -41,6 +42,8 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
 
   return (
     <section>
+      <GoalBar month={month.month} profit={month.profit} goal={goal} onEdit={onEditGoal} />
+
       <div className="summary">
         <div>
           <span className="label">Capital in stock</span>

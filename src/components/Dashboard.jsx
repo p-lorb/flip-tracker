@@ -4,13 +4,14 @@ import { fmtDate, fmtMonth, isInStock, monthKey, needsPriceDrop, nextMonth, peso
 import { downloadFile } from '../clipboard'
 import CategoryIcon from './CategoryIcon'
 import ProfitPill from './ProfitPill'
+import GoalBar from './GoalBar'
 
 const MAX_MONTHS = 12
 
 // Losses read "−₱25", like the profit pills; gains stay "₱250"
 const monthPeso = (n) => (n < 0 ? signedPeso(n) : peso(n))
 
-export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal, onDeleteWithdrawal }) {
+export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal, onDeleteWithdrawal, month, goal, onEditGoal }) {
   const stats = useMemo(() => {
     const inStock = items.filter(isInStock)
     const sold = items.filter((i) => i.status === 'sold')
@@ -91,7 +92,15 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
 
   return (
     <section className="dash">
+      <GoalBar month={month.month} profit={month.profit} goal={goal} onEdit={onEditGoal} />
+
       <div className="tiles">
+        <Tile
+          label="Cash in this month"
+          value={peso(month.cash)}
+          tone="money"
+          hint={`${month.count} ${month.count === 1 ? 'sale' : 'sales'} in ${fmtMonth(month.month)}`}
+        />
         <Tile label="Capital tied up" value={peso(stats.capitalTied)} hint={`${stats.inStockCount} items in stock`} />
         <Tile label="Cash recovered" value={peso(stats.cashRecovered)} hint={`${stats.soldCount} sold`} />
         <Tile label="Total profit" value={peso(stats.totalProfit)} tone={stats.totalProfit < 0 ? 'neg' : 'pos'} />

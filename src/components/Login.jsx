@@ -19,7 +19,7 @@ export default function Login() {
   return (
     <div className="center-screen">
       <form className="card narrow" onSubmit={submit}>
-        <h1 className="brand">flip_tracker</h1>
+        <h1 className="brand"><img src="/favicon.svg" alt="" width="28" height="28" /> Flip Tracker</h1>
         <p className="muted">Log in with your Lovelyn It admin account.</p>
         <label>
           Email

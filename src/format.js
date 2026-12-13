@@ -117,3 +117,20 @@ export function toCSV(rows) {
   }
   return [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\r\n')
 }
+
+export const DEFAULT_MONTHLY_GOAL = 1300
+
+// Sales whose sold date falls in the current month, Manila time
+export function thisMonthStats(items) {
+  const month = todayISO().slice(0, 7)
+  const sales = items.filter((i) => i.status === 'sold' && i.sold_at && monthKey(i.sold_at) === month)
+  return {
+    month,
+    count: sales.length,
+    profit: sales.reduce((a, i) => a + (Number(i.profit) || 0), 0),
+    cash: sales.reduce((a, i) => a + (Number(i.sold_price) || 0) - (Number(i.sell_fees) || 0), 0),
+  }
+}
+
+// "₱250" for gains, "−₱25" for losses
+export const moneyOrLoss = (n) => (n < 0 ? signedPeso(n) : peso(n))

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, missingEnv } from './supabase'
 import Login from './components/Login'
 import Inventory from './components/Inventory'
@@ -8,7 +8,8 @@ import BundleForm from './components/BundleForm'
 import SellDialog from './components/SellDialog'
 import WithdrawalForm from './components/WithdrawalForm'
 import BuyCheck from './components/BuyCheck'
-import { STATUS_LABEL, fmtDate, peso } from './format'
+import GoalForm from './components/GoalForm'
+import { DEFAULT_MONTHLY_GOAL, STATUS_LABEL, fmtDate, peso, signedPeso, thisMonthStats } from './format'
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -25,6 +26,19 @@ export default function App() {
   const [selling, setSelling] = useState(null)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
+  const [goal, setGoal] = useState(DEFAULT_MONTHLY_GOAL)
+  const [goalOpen, setGoalOpen] = useState(false)
+  const [pop, setPop] = useState(null) // { id, text, loss }
+  const popTimer = useRef(null)
+
+  const month = useMemo(() => thisMonthStats(items), [items])
+
+  // Short "+₱395 profit" pop after a sale; CSS keeps it still for reduced-motion users
+  const showPop = useCallback((profit) => {
+    clearTimeout(popTimer.current)
+    setPop({ id: Date.now(), text: `${signedPeso(profit)} ${profit < 0 ? 'loss' : 'profit'}`, loss: profit < 0 })
+    popTimer.current = setTimeout(() => setPop(null), 1800)
+  }, [])
 
   const showToast = useCallback((message) => {
     clearTimeout(toastTimer.current)
@@ -32,7 +46,10 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(''), 2500)
   }, [])
 
-  useEffect(() => () => clearTimeout(toastTimer.current), [])
+  useEffect(() => () => {
+    clearTimeout(toastTimer.current)
+    clearTimeout(popTimer.current)
+  }, [])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -46,7 +63,7 @@ export default function App() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    const [itemsRes, withdrawalsRes] = await Promise.all([
+    const [itemsRes, withdrawalsRes, goalRes] = await Promise.all([
       supabase
         .from('flip_item_stats')
         .select('*')
@@ -56,11 +73,19 @@ export default function App() {
         .select('*')
         .order('taken_at', { ascending: false })
         .order('created_at', { ascending: false }),
+      supabase
+        .from('flip_settings')
+        .select('value')
+        .eq('key', 'monthly_goal')
+        .maybeSingle(),
     ])
     if (itemsRes.error) setError(itemsRes.error.message)
     else setItems(itemsRes.data || [])
     if (withdrawalsRes.error) setError((e) => e || `Withdrawals: ${withdrawalsRes.error.message}`)
     else setWithdrawals(withdrawalsRes.data || [])
+    // Until flip_settings exists (or if it fails to load), the default goal is used quietly
+    const savedGoal = Number(goalRes.data?.value)
+    if (!goalRes.error && savedGoal > 0) setGoal(savedGoal)
     setLoading(false)
   }, [])
 
@@ -112,7 +137,7 @@ export default function App() {
     return (
       <div className="center-screen">
         <div className="card narrow">
-          <h1 className="brand">flip_tracker</h1>
+          <h1 className="brand"><img src="/favicon.svg" alt="" width="28" height="28" /> Flip Tracker</h1>
           <p>Missing Supabase settings.</p>
           <p className="muted">
             Copy <code>.env.example</code> to <code>.env</code>, add your Supabase URL and anon key,
@@ -129,7 +154,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <h1 className="brand">flip_tracker</h1>
+        <h1 className="brand"><img src="/favicon.svg" alt="" width="28" height="28" /> Flip Tracker</h1>
         <div className="topbar-actions">
           <button className="btn secondary small" onClick={() => setBuyCheckOpen(true)}>Buy check</button>
           <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>
@@ -162,6 +187,9 @@ export default function App() {
             onEdit={(item) => setEditing(item)}
             onQuickStatus={quickStatus}
             onToast={showToast}
+            month={month}
+            goal={goal}
+            onEditGoal={() => setGoalOpen(true)}
           />
         ) : (
           <Dashboard
@@ -170,6 +198,9 @@ export default function App() {
             onEdit={(item) => setEditing(item)}
             onAddWithdrawal={() => setWithdrawalOpen(true)}
             onDeleteWithdrawal={deleteWithdrawal}
+            month={month}
+            goal={goal}
+            onEditGoal={() => setGoalOpen(true)}
           />
         )}
       </main>
@@ -212,7 +243,7 @@ export default function App() {
             const ok = await updateItem(selling.id, patch)
             if (ok) {
               setSelling(null)
-              showToast('Marked sold')
+              showPop(patch.sold_price - patch.sell_fees - Number(selling.cost_basis))
             }
           }}
         />
@@ -230,6 +261,24 @@ export default function App() {
       )}
 
       {buyCheckOpen && <BuyCheck onClose={() => setBuyCheckOpen(false)} />}
+
+      {goalOpen && (
+        <GoalForm
+          goal={goal}
+          onClose={() => setGoalOpen(false)}
+          onSaved={(n) => {
+            setGoal(n)
+            setGoalOpen(false)
+            showToast('Goal saved')
+          }}
+        />
+      )}
+
+      {pop && (
+        <div key={pop.id} className={pop.loss ? 'profit-pop loss' : 'profit-pop'} role="status">
+          {pop.text}
+        </div>
+      )}
 
       <div className={toast ? 'toast show' : 'toast'} role="status" aria-live="polite">
         {toast}
