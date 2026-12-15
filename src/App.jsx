@@ -260,7 +260,7 @@ export default function App() {
         />
       )}
 
-      {buyCheckOpen && <BuyCheck onClose={() => setBuyCheckOpen(false)} />}
+      {buyCheckOpen && <BuyCheck items={items} onClose={() => setBuyCheckOpen(false)} />}
 
       {goalOpen && (
         <GoalForm

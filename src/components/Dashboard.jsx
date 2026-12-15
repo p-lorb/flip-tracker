@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Download, Trash2 } from 'lucide-react'
-import { fmtDate, fmtMonth, isInStock, monthKey, needsPriceDrop, nextMonth, peso, signedPeso, toCSV, todayISO } from '../format'
+import { fastestFlips, fmtDate, fmtDays, fmtMonth, isInStock, monthKey, moneyOrLoss, needsPriceDrop, nextMonth, peso, sellSpeedByCategory, signedPeso, toCSV, todayISO } from '../format'
 import { downloadFile } from '../clipboard'
 import CategoryIcon from './CategoryIcon'
 import ProfitPill from './ProfitPill'
@@ -80,6 +80,8 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
       olderMonths: Math.max(0, months.length - MAX_MONTHS),
       undated,
       bestFlips,
+      speed: sellSpeedByCategory(items),
+      fastest: fastestFlips(items, 5),
     }
   }, [items])
 
@@ -116,6 +118,8 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
           hint={`${peso(withdrawn)} withdrawn`}
         />
       </div>
+
+      <SellsFast categories={stats.speed} fastest={stats.fastest} onEdit={onEdit} />
 
       <ProfitByMonth months={stats.months} olderMonths={stats.olderMonths} undated={stats.undated} />
 
@@ -322,6 +326,70 @@ function ProfitByMonth({ months, olderMonths, undated }) {
           {undated} {undated === 1 ? 'sale has' : 'sales have'} no sold date and {undated === 1 ? 'is' : 'are'} not shown.
         </p>
       )}
+    </div>
+  )
+}
+
+const FEW_SALES = 3
+const pct = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}${Math.abs(n)}%`)
+
+function SellsFast({ categories, fastest, onEdit }) {
+  const fastestCat = categories[0]?.avgDays != null ? categories[0].category : null
+  return (
+    <div className="card">
+      <h3 className="subhead">What sells fast</h3>
+      {categories.length === 0 ? (
+        <p className="muted small">No sales yet.</p>
+      ) : (
+        <ul className="speed-list">
+          {categories.map((c) => {
+            const top = c.category === fastestCat
+            return (
+              <li key={c.category} className={top ? 'speed-row top' : 'speed-row'}>
+                <div className="speed-head">
+                  <span className="speed-name">
+                    <CategoryIcon category={c.category} size={16} />
+                    <span>{c.category}</span>
+                    {top && <span className="mchip fresh">Fastest</span>}
+                    {c.sold < FEW_SALES && <span className="mchip">few sales</span>}
+                  </span>
+                  <span className="speed-days">
+                    {fmtDays(c.avgDays)}
+                    <small className="muted">avg to sell</small>
+                  </span>
+                </div>
+                <dl className="speed-stats">
+                  <div><dt>Sold</dt><dd>{c.sold}</dd></div>
+                  {c.avgListedDays != null && <div><dt>Listed → sold</dt><dd>{fmtDays(c.avgListedDays)}</dd></div>}
+                  <div><dt>Avg profit</dt><dd className={c.avgProfit < 0 ? 'neg' : 'pos'}>{moneyOrLoss(Math.round(c.avgProfit))}</dd></div>
+                  <div><dt>ROI</dt><dd className={c.roi < 0 ? 'neg' : ''}>{pct(c.roi)}</dd></div>
+                  <div>
+                    <dt>Profit / day</dt>
+                    <dd className={c.profitPerDay < 0 ? 'neg' : ''}>{c.profitPerDay == null ? '—' : moneyOrLoss(Math.round(c.profitPerDay))}</dd>
+                  </div>
+                </dl>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {categories.length > 0 && <p className="muted small speed-note">Days are from bought to sold. ROI is total profit ÷ total cost.</p>}
+
+      <h3 className="subhead fastest-head">Fastest flips</h3>
+      {fastest.length === 0 && <p className="muted small">No sales with a bought date yet.</p>}
+      {fastest.map((i, idx) => (
+        <button key={i.id} className="line-item" onClick={() => onEdit(i)}>
+          <span className="flip-name">
+            <span className="rank">{idx + 1}</span>
+            <CategoryIcon category={i.category} size={16} />
+            <span>{i.name}</span>
+          </span>
+          <span className="fast-meta">
+            <span className="mchip">{fmtDays(Number(i.days_held))}</span>
+            <ProfitPill profit={i.profit} cost={i.cost_basis} />
+          </span>
+        </button>
+      ))}
     </div>
   )
 }

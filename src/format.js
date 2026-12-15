@@ -134,3 +134,81 @@ export function thisMonthStats(items) {
 
 // "₱250" for gains, "−₱25" for losses
 export const moneyOrLoss = (n) => (n < 0 ? signedPeso(n) : peso(n))
+
+// ---- Sell speed and past prices (sold items, from flip_item_stats) --------
+// days_held on a sold item = bought → sold; days_to_sell = listed → sold.
+
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
+const avgOf = (vals) => (vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null)
+
+// Profit ÷ cost as a whole percent, or null when there is no cost to divide by
+export const roiPct = (profit, cost) => (cost > 0 ? Math.round((profit / cost) * 100) : null)
+
+// Per category: how fast sold items went and what they earned.
+// Fastest first; categories with no bought dates go last.
+export function sellSpeedByCategory(items) {
+  const byCat = {}
+  for (const i of items) {
+    if (i.status !== 'sold') continue
+    const c = i.category || 'uncategorized'
+    byCat[c] ??= { category: c, sold: 0, profit: 0, cost: 0, held: [], listed: [] }
+    const g = byCat[c]
+    g.sold += 1
+    g.profit += num(i.profit) ?? 0
+    g.cost += num(i.cost_basis) ?? 0
+    if (num(i.days_held) != null) g.held.push({ days: num(i.days_held), profit: num(i.profit) ?? 0 })
+    if (num(i.days_to_sell) != null) g.listed.push(num(i.days_to_sell))
+  }
+  return Object.values(byCat)
+    .map((g) => {
+      // Profit per day only counts items with a bought date; a same-day flip counts as 1 day
+      const dayTotal = g.held.reduce((a, h) => a + Math.max(1, h.days), 0)
+      const dayProfit = g.held.reduce((a, h) => a + h.profit, 0)
+      return {
+        category: g.category,
+        sold: g.sold,
+        avgDays: avgOf(g.held.map((h) => h.days)),
+        avgListedDays: avgOf(g.listed),
+        avgProfit: g.profit / g.sold,
+        roi: roiPct(g.profit, g.cost),
+        profitPerDay: dayTotal ? dayProfit / dayTotal : null,
+      }
+    })
+    .sort((a, b) => (a.avgDays ?? Infinity) - (b.avgDays ?? Infinity) || b.sold - a.sold)
+}
+
+// Quickest sold items (bought → sold); ties go to the bigger profit
+export function fastestFlips(items, n = 5) {
+  return items
+    .filter((i) => i.status === 'sold' && num(i.days_held) != null)
+    .sort((a, b) => num(a.days_held) - num(b.days_held) || (num(b.profit) ?? 0) - (num(a.profit) ?? 0))
+    .slice(0, n)
+}
+
+// Past items whose brand + name contains the query (case-insensitive). Null when nothing matches.
+export function pastPrices(items, query) {
+  const q = query.trim().toLowerCase()
+  if (q.length < 2) return null
+  const found = items.filter((i) => [i.brand, i.name].filter(Boolean).join(' ').toLowerCase().includes(q))
+  if (!found.length) return null
+  const sold = found.filter((i) => i.status === 'sold')
+  const range = (vals) => (vals.length ? [Math.min(...vals), Math.max(...vals)] : null)
+  const present = (vals) => vals.filter((v) => v != null && Number.isFinite(v))
+  return {
+    count: found.length,
+    soldCount: sold.length,
+    names: [...new Set(found.map((i) => i.name))],
+    bought: range(present(found.map((i) => num(i.cost_basis)))),
+    soldFor: range(present(sold.map((i) => num(i.sold_price)))),
+    avgDays: avgOf(present(sold.map((i) => num(i.days_held)))),
+    avgProfit: avgOf(present(sold.map((i) => num(i.profit)))),
+  }
+}
+
+// 0 → "same day", 1 → "1 day", 2.5 → "2.5 days"
+export function fmtDays(d) {
+  if (d == null) return '—'
+  const r = Math.round(d * 10) / 10
+  if (r === 0) return 'same day'
+  return `${r} ${r === 1 ? 'day' : 'days'}`
+}

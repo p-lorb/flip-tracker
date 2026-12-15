@@ -280,6 +280,19 @@ td { font-variant-numeric: tabular-nums; border-top: 1px solid var(--raised); }
 .flip-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank { color: var(--muted); font-size: 13px; width: 1em; flex-shrink: 0; }
 
+/* What sells fast */
+.speed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.speed-row { background: var(--bg); border-radius: 12px; padding: 12px 14px; border: 1px solid transparent; }
+.speed-row.top { border-color: var(--gold); background: var(--gold-bg); }
+.speed-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.speed-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-weight: 700; min-width: 0; }
+.speed-days { display: grid; justify-items: end; font-size: 20px; font-weight: 800; color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.speed-days small { font-size: 11px; font-weight: 600; }
+.speed-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px 12px; margin: 10px 0 0; }
+.speed-note { margin: 10px 0 0; }
+.fastest-head { margin-top: 20px; }
+.fast-meta { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; flex-shrink: 0; }
+
 /* Withdrawals */
 .withdrawal {
   display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center;
@@ -302,6 +315,13 @@ td { font-variant-numeric: tabular-nums; border-top: 1px solid var(--raised); }
   font-size: 16px; font-variant-numeric: tabular-nums;
 }
 .buy-result strong { font-size: 24px; font-weight: 800; }
+.past { background: var(--bg); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; margin-top: -4px; }
+.past p { margin: 0; }
+.past-head { font-size: 14px; }
+.past-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.past-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0; }
+.past-grid dt, .speed-stats dt { font-size: 12px; color: var(--muted); }
+.past-grid dd, .speed-stats dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
 
 .export-row { display: flex; justify-content: center; }
 .export-row .btn { display: inline-flex; align-items: center; gap: 8px; }
