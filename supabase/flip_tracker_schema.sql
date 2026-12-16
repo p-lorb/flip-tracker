@@ -1,8 +1,8 @@
 -- Flip Tracker: complete database schema (structure only, no data).
 --
 -- Use this to set up the Flip Tracker on a fresh Supabase project.
--- It matches the live database as of Dec 13, 2026 (the original schema plus
--- the dates/days-held, withdrawals and settings migrations).
+-- It matches the live database as of Dec 16, 2026 (the original schema plus
+-- the dates/days-held, withdrawals, settings and listing_text migrations).
 --
 -- Requires: public.admin_users (user_id uuid) from the Lovelyn It project.
 -- Only users listed there can read or change any flip_ data.
@@ -67,7 +67,8 @@ create table public.flip_items (
   notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  bought_at date
+  bought_at date,
+  listing_text text  -- full marketplace post, copied as written
 );
 
 create index on public.flip_items (status);

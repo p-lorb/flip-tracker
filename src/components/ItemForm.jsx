@@ -5,7 +5,7 @@ import Modal from './Modal'
 
 const EDITABLE = [
   'name', 'brand', 'category', 'condition', 'cost_basis', 'status',
-  'list_price', 'floor_price', 'checks_passed', 'test_notes', 'notes',
+  'list_price', 'floor_price', 'checks_passed', 'test_notes', 'notes', 'listing_text',
 ]
 
 export default function ItemForm({ item, items, onClose, onSaved }) {
@@ -15,7 +15,7 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
     const base = {
       name: '', brand: '', category: '', condition: 'used', cost_basis: '',
       status: 'bought', list_price: '', floor_price: '', checks_passed: false,
-      test_notes: '', notes: '',
+      test_notes: '', notes: '', listing_text: '',
       // New items default to today; old items with an unknown date stay empty
       bought_at: isNew ? todayISO() : toDateInput(item.bought_at),
       sold_price: item.sold_price ?? '',
@@ -58,6 +58,11 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
       bought_at: form.bought_at || null,
     }
 
+    // Listing text is kept exactly as pasted (line breaks and all); blank means none.
+    // Only sent when it changed, so saving still works before the listing_text column exists.
+    const listing = form.listing_text.trim() ? form.listing_text : null
+    if (listing !== (item.listing_text?.trim() ? item.listing_text : null)) payload.listing_text = listing
+
     if (showSale) {
       payload.sold_price = toNumberOrNull(form.sold_price)
       payload.sell_fees = toNumberOrNull(form.sell_fees) ?? 0
@@ -88,8 +93,11 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
       : supabase.from('flip_items').update(payload).eq('id', item.id)
     const { error } = await query
     setBusy(false)
-    if (error) setError(error.message)
-    else onSaved()
+    if (error) {
+      setError(/listing_text/.test(error.message)
+        ? 'Listing text can\'t be saved until the listing_text SQL has been run in Supabase. Clear the Listing box to save the rest.'
+        : error.message)
+    } else onSaved()
   }
 
   async function remove() {
@@ -200,6 +208,16 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
         <label>
           Notes
           <textarea rows="2" value={form.notes} onChange={set('notes')} />
+        </label>
+        <label>
+          Listing
+          <textarea
+            rows="6"
+            className="listing-input"
+            value={form.listing_text}
+            onChange={set('listing_text')}
+            placeholder="Paste the full post from Marketplace or Carousell. Copy listing copies it exactly."
+          />
         </label>
 
         {error && <p className="error-text">{error}</p>}

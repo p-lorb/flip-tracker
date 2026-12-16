@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { STATUS_LABEL, STATUSES, categoryName, daysSince, fmtDate, isInStock, listingText, needsPriceDrop, peso } from '../format'
+import { STATUS_LABEL, STATUSES, categoryName, daysSince, fmtDate, isInStock, needsPriceDrop, peso } from '../format'
 import { copyText } from '../clipboard'
 import { Copy } from 'lucide-react'
 import CategoryIcon from './CategoryIcon'
@@ -110,8 +110,10 @@ function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
     }
   }
 
+  // Copies the saved post exactly as written (never notes or test notes)
+  const hasListing = Boolean(item.listing_text?.trim())
   async function copyListing() {
-    const ok = await copyText(listingText(item))
+    const ok = await copyText(item.listing_text)
     onToast(ok ? 'Listing copied' : "Couldn't copy the listing")
   }
   const profit = sold
@@ -169,7 +171,7 @@ function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
       </button>
 
       <div className="actions">
-        {isInStock(item) && (
+        {isInStock(item) && hasListing && (
           <button className="btn ghost small copy-btn" onClick={copyListing}>
             <Copy size={14} aria-hidden="true" /> Copy listing
           </button>

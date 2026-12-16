@@ -106,6 +106,7 @@ input, select, textarea {
   font-weight: 500;
 }
 input::placeholder, textarea::placeholder { color: var(--muted); }
+textarea.listing-input { resize: vertical; line-height: 1.45; font-size: 16px; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); outline-offset: -1px; border-color: transparent; }
 label.check { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 15px; }
 label.check input { width: 20px; height: 20px; accent-color: var(--gold); }

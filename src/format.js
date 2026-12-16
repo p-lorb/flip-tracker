@@ -90,22 +90,6 @@ export function nextMonth(key) {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
 }
 
-const CONDITION_TEXT = { new: 'Brand new', used: 'Used, good condition', 'for parts': 'For parts' }
-
-// Marketplace post text for an item. Lines with no value are left out.
-export function listingText(item) {
-  const title = [item.brand, item.name].filter(Boolean).join(' ')
-  const head = item.list_price != null ? `${title} – ${peso(item.list_price)}` : title
-  const lines = [
-    'RFS: need funds',
-    item.checks_passed ? 'Tested working' : null,
-    CONDITION_TEXT[item.condition] || null,
-    item.notes?.trim() || null,
-    'Meetup or J&T (shipping on buyer)',
-  ].filter(Boolean)
-  return [head, '', ...lines].join('\n')
-}
-
 // Rows -> CSV text. Text that a spreadsheet would run as a formula gets a leading '.
 export function toCSV(rows) {
   const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))]
