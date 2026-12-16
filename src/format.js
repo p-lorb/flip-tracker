@@ -283,3 +283,7 @@ export function contactHref(contact) {
   if (/^\+?[\d\s()-]{7,}$/.test(c)) return `tel:${c.replace(/[^\d+]/g, '')}`
   return null
 }
+
+// The item's current values for the fields a change is about to overwrite, so Undo can put them back exactly
+export const previousValues = (item, patch) =>
+  Object.fromEntries(Object.keys(patch).map((k) => [k, item[k] === undefined ? null : item[k]]))

@@ -10,7 +10,9 @@ import WithdrawalForm from './components/WithdrawalForm'
 import BuyCheck from './components/BuyCheck'
 import GoalForm from './components/GoalForm'
 import ReserveDialog from './components/ReserveDialog'
-import { BUYER_FIELDS, DEFAULT_MONTHLY_GOAL, STATUS_LABEL, fmtDate, peso, signedPeso, thisMonthStats } from './format'
+import { BUYER_FIELDS, DEFAULT_MONTHLY_GOAL, STATUS_LABEL, previousValues, fmtDate, peso, signedPeso, thisMonthStats } from './format'
+
+const UNDO_MS = 6000
 
 const EXTRA_COLUMNS = [...BUYER_FIELDS].join(',')
 
@@ -30,7 +32,7 @@ export default function App() {
   const [reserving, setReserving] = useState(null)
   // True once the buyer/meetup/photo migration has been run; until then those parts stay hidden
   const [extras, setExtras] = useState(false)
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState(null) // { text, undo? }
   const toastTimer = useRef(null)
   const [goal, setGoal] = useState(DEFAULT_MONTHLY_GOAL)
   const [goalOpen, setGoalOpen] = useState(false)
@@ -46,10 +48,12 @@ export default function App() {
     popTimer.current = setTimeout(() => setPop(null), 1800)
   }, [])
 
-  const showToast = useCallback((message) => {
+  // With an undo function the toast shows an Undo button and stays up a little longer
+  const showToast = useCallback((text, undo = null) => {
     clearTimeout(toastTimer.current)
-    setToast(message)
-    toastTimer.current = setTimeout(() => setToast(''), 2500)
+    setToast({ text, undo, show: true })
+    // Hide but keep the text, so it fades out instead of going blank
+    toastTimer.current = setTimeout(() => setToast((t) => t && { ...t, undo: null, show: false }), undo ? UNDO_MS : 2500)
   }, [])
 
   useEffect(() => () => {
@@ -113,6 +117,21 @@ export default function App() {
     return true
   }
 
+  // Puts back the values saved before a change
+  async function undoChange(id, prev) {
+    clearTimeout(toastTimer.current)
+    setToast((t) => t && { ...t, undo: null, show: false })
+    if (await updateItem(id, prev)) showToast('Undone')
+  }
+
+  // Saves a change to an item and offers Undo in the toast
+  async function changeItem(item, patch, message) {
+    const prev = previousValues(item, patch)
+    const ok = await updateItem(item.id, patch)
+    if (ok) showToast(message, () => undoChange(item.id, prev))
+    return ok
+  }
+
   async function quickStatus(item, status, extraPatch = null) {
     if (status === 'sold') {
       setSelling(item)
@@ -136,10 +155,7 @@ export default function App() {
       patch.sell_fees = 0
       patch.sold_on = null
     }
-    const ok = await updateItem(item.id, patch)
-    if (ok) {
-      showToast(item.status === 'sold' ? 'Sale undone' : `Marked ${STATUS_LABEL[status].toLowerCase()}`)
-    }
+    await changeItem(item, patch, item.status === 'sold' ? 'Sale undone' : `Marked ${STATUS_LABEL[status].toLowerCase()}`)
   }
 
   async function deleteWithdrawal(w) {
@@ -235,10 +251,14 @@ export default function App() {
           items={items}
           extras={extras}
           onClose={() => setEditing(null)}
-          onSaved={async (action) => {
+          onSaved={async (action, prev) => {
+            const id = editing.id
             setEditing(null)
             await load()
-            showToast(action === 'deleted' ? 'Deleted' : 'Saved')
+            // A status change made in the form can be undone too (deletes can't)
+            if (action === 'deleted') showToast('Deleted')
+            else if (prev) showToast('Saved', () => undoChange(id, prev))
+            else showToast('Saved')
           }}
         />
       )}
@@ -260,7 +280,7 @@ export default function App() {
           item={selling}
           onClose={() => setSelling(null)}
           onConfirm={async (patch) => {
-            const ok = await updateItem(selling.id, patch)
+            const ok = await changeItem(selling, patch, 'Marked sold')
             if (ok) {
               setSelling(null)
               showPop(patch.sold_price - patch.sell_fees - Number(selling.cost_basis))
@@ -320,8 +340,11 @@ export default function App() {
         </div>
       )}
 
-      <div className={toast ? 'toast show' : 'toast'} role="status" aria-live="polite">
-        {toast}
+      <div className={['toast', toast?.show && 'show', toast?.undo && 'has-undo'].filter(Boolean).join(' ')} role="status" aria-live="polite">
+        {toast?.text}
+        {toast?.undo && (
+          <button type="button" className="toast-undo" onClick={toast.undo}>Undo</button>
+        )}
       </div>
     </div>
   )

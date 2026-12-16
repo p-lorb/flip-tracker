@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../supabase'
-import { BUYER_FIELDS, STATUSES, STATUS_LABEL, dateToTimestamp, fmtDate, toDateInput, todayISO, toNumberOrNull } from '../format'
+import { BUYER_FIELDS, STATUSES, STATUS_LABEL, previousValues, dateToTimestamp, fmtDate, toDateInput, todayISO, toNumberOrNull } from '../format'
 import Modal from './Modal'
 import BuyerFields, { buyerForm, buyerPayload } from './BuyerFields'
 
@@ -100,13 +100,17 @@ export default function ItemForm({ item, items, extras, onClose, onSaved }) {
     const query = isNew
       ? supabase.from('flip_items').insert(payload)
       : supabase.from('flip_items').update(payload).eq('id', item.id)
+    // Status changes on an existing item can be undone from the toast
+    const prev = !isNew && payload.status !== item.status
+      ? previousValues(item, payload)
+      : null
     const { error } = await query
     setBusy(false)
     if (error) {
       setError(/listing_text/.test(error.message)
         ? 'Listing text can\'t be saved until the listing_text SQL has been run in Supabase. Clear the Listing box to save the rest.'
         : error.message)
-    } else onSaved()
+    } else onSaved('saved', prev)
   }
 
   async function remove() {
