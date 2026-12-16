@@ -3,8 +3,9 @@ import { fmtDays, moneyOrLoss, pastPrices, peso, signedPeso, toNumberOrNull } fr
 import Modal from './Modal'
 
 // Max buy price = what it can sell for − the profit you want − shipping
-export default function BuyCheck({ items = [], onClose }) {
+export default function BuyCheck({ items = [], onClose, onBought }) {
   const [name, setName] = useState('')
+  const [paid, setPaid] = useState(null) // null = use the "pay at most" amount
   const [sell, setSell] = useState('')
   const [target, setTarget] = useState('300')
   const [shipping, setShipping] = useState('69')
@@ -12,6 +13,12 @@ export default function BuyCheck({ items = [], onClose }) {
   const past = useMemo(() => pastPrices(items, name), [items, name])
   const sellNum = toNumberOrNull(sell)
   const max = sellNum == null ? null : sellNum - (toNumberOrNull(target) ?? 0) - (toNumberOrNull(shipping) ?? 0)
+  const paidValue = paid ?? (max > 0 ? String(Math.round(max * 100) / 100) : '')
+
+  // Opens the new item form with what you know so far: name, cost, today, status "bought"
+  function bought() {
+    onBought({ name: name.trim(), cost_basis: toNumberOrNull(paidValue) ?? '', status: 'bought' })
+  }
 
   return (
     <Modal title="Buy check" onClose={onClose}>
@@ -46,6 +53,16 @@ export default function BuyCheck({ items = [], onClose }) {
             </>
           )}
         </div>
+
+        {max != null && onBought && (
+          <div className="bought-row">
+            <label>
+              Price I paid (₱)
+              <input type="number" step="0.01" min="0" inputMode="decimal" value={paidValue} onChange={(e) => setPaid(e.target.value)} />
+            </label>
+            <button type="button" className="btn primary" onClick={bought}>Bought it</button>
+          </div>
+        )}
 
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>Close</button>
