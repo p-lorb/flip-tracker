@@ -287,3 +287,11 @@ export function contactHref(contact) {
 // The item's current values for the fields a change is about to overwrite, so Undo can put them back exactly
 export const previousValues = (item, patch) =>
   Object.fromEntries(Object.keys(patch).map((k) => [k, item[k] === undefined ? null : item[k]]))
+
+// Condition as shown on cards: "Used", "New", "For parts"
+const CONDITION_LABEL = { used: 'Used', new: 'New', 'for parts': 'For parts' }
+export function conditionLabel(condition) {
+  if (!condition) return ''
+  const c = condition.trim()
+  return CONDITION_LABEL[c.toLowerCase()] || c.charAt(0).toUpperCase() + c.slice(1)
+}

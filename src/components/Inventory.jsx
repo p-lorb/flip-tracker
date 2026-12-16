@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { STATUS_LABEL, STATUSES, categoryName, contactHref, daysFromToday, daysSince, fmtDate, fmtMeetup, isInStock, isMeetupToday, meetupLine, needsPriceDrop, peso, upcomingMeetups } from '../format'
+import { STATUS_LABEL, STATUSES, categoryName, conditionLabel, contactHref, daysFromToday, daysSince, fmtDate, fmtMeetup, isInStock, isMeetupToday, meetupLine, needsPriceDrop, peso, upcomingMeetups } from '../format'
 import { copyText } from '../clipboard'
 import { Copy, MessageCircle, Phone } from 'lucide-react'
 import CategoryIcon from './CategoryIcon'
+import PhotoLightbox from './PhotoLightbox'
 import ProfitPill from './ProfitPill'
 import GoalBar from './GoalBar'
 
@@ -182,6 +183,7 @@ function ageTone(days) {
 }
 
 function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onToast }) {
+  const [photoOpen, setPhotoOpen] = useState(false)
   const drop = needsPriceDrop(item)
   const sinceChange = daysSince(item.price_changed_at || item.listed_at)
   const sold = item.status === 'sold'
@@ -220,27 +222,41 @@ function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onToast }) {
 
   return (
     <article className={drop ? 'item-card flagged' : 'item-card'}>
-      <button className="item-main" onClick={() => onEdit(item)}>
-        <div className="item-top">
-          <h3>
-            {photoUrl
-              ? <img className="thumb" src={photoUrl} alt="" loading="lazy" width="40" height="40" />
-              : <CategoryIcon category={item.category} />}
-            <span>{item.name}</span>
-          </h3>
-          <span className={`status s-${item.status}`}>{STATUS_LABEL[item.status]}</span>
-        </div>
-        <p className="muted small">{[item.brand, item.category && categoryName(item.category), item.condition].filter(Boolean).join(' · ')}</p>
+      {/* The name is the edit button; its ::after stretches over the card so a tap anywhere edits.
+          The photo button sits above that layer and opens the photo instead. */}
+      <div className="item-main">
+        <div className="item-head">
+          {photoUrl ? (
+            <button type="button" className="item-photo" onClick={() => setPhotoOpen(true)} aria-label={`View photo of ${item.name}`}>
+              <img src={photoUrl} alt="" loading="lazy" width="80" height="80" />
+            </button>
+          ) : (
+            <span className="item-photo empty" aria-hidden="true">
+              <CategoryIcon category={item.category} size={28} />
+            </span>
+          )}
+          <div className="item-info">
+            <div className="item-top">
+              <h3>
+                <button type="button" className="item-open" onClick={() => onEdit(item)}>{item.name}</button>
+              </h3>
+              <span className={`status s-${item.status}`}>{STATUS_LABEL[item.status]}</span>
+            </div>
+            <p className="muted small">
+              {[item.brand, item.category && categoryName(item.category), conditionLabel(item.condition)].filter(Boolean).join(' · ')}
+            </p>
 
-        <div className="price-row">
-          <div className="price-block">
-            <span className="label">{sold ? 'Sold for' : 'List price'}</span>
-            {noPrice
-              ? <span className="muted no-price">No price yet</span>
-              : <span className="price">{peso(price)}</span>}
-            <span className="muted cost">Cost {peso(item.cost_basis)}</span>
+            <div className="price-row">
+              <div className="price-block">
+                <span className="label">{sold ? 'Sold for' : 'List price'}</span>
+                {noPrice
+                  ? <span className="muted no-price">No price yet</span>
+                  : <span className="price">{peso(price)}</span>}
+                <span className="muted cost">Cost {peso(item.cost_basis)}</span>
+              </div>
+              {!noPrice && <ProfitPill profit={profit} cost={item.cost_basis} label={sold ? 'Profit' : 'If sold'} />}
+            </div>
           </div>
-          {!noPrice && <ProfitPill profit={profit} cost={item.cost_basis} label={sold ? 'Profit' : 'If sold'} />}
         </div>
 
         {meetLine && (
@@ -262,7 +278,11 @@ function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onToast }) {
             {item.floor_price != null ? `Consider dropping toward ${peso(item.floor_price)}.` : 'Consider a price drop.'}
           </p>
         )}
-      </button>
+      </div>
+
+      {photoOpen && photoUrl && (
+        <PhotoLightbox src={photoUrl} alt={`Photo of ${item.name}`} onClose={() => setPhotoOpen(false)} />
+      )}
 
       <div className="actions">
         {isInStock(item) && hasListing && (
