@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../supabase'
-import { STATUSES, STATUS_LABEL, dateToTimestamp, toDateInput, todayISO, toNumberOrNull } from '../format'
+import { STATUSES, STATUS_LABEL, dateToTimestamp, fmtDate, toDateInput, todayISO, toNumberOrNull } from '../format'
 import Modal from './Modal'
 
 const EDITABLE = [
@@ -166,6 +166,7 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
         <label>
           Bought on
           <input type="date" value={form.bought_at} onChange={set('bought_at')} />
+          <DateInWords value={form.bought_at} />
         </label>
         {showSale && (
           <>
@@ -193,6 +194,7 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
               <label>
                 Sold date
                 <input type="date" value={form.sold_at} onChange={set('sold_at')} />
+                <DateInWords value={form.sold_at} />
               </label>
             </div>
           </>
@@ -232,4 +234,10 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
       </form>
     </Modal>
   )
+}
+
+// The date box follows the device's day/month order, so spell the date out: "Nov 2, 2026"
+function DateInWords({ value }) {
+  if (!value) return null
+  return <span className="muted small date-words">{fmtDate(value)}</span>
 }
