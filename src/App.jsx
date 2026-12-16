@@ -10,11 +10,12 @@ import WithdrawalForm from './components/WithdrawalForm'
 import BuyCheck from './components/BuyCheck'
 import GoalForm from './components/GoalForm'
 import ReserveDialog from './components/ReserveDialog'
+import { usePhotoUrls } from './photos'
 import { BUYER_FIELDS, DEFAULT_MONTHLY_GOAL, STATUS_LABEL, previousValues, fmtDate, peso, signedPeso, thisMonthStats } from './format'
 
 const UNDO_MS = 6000
 
-const EXTRA_COLUMNS = [...BUYER_FIELDS].join(',')
+const EXTRA_COLUMNS = [...BUYER_FIELDS, 'photo_path'].join(',')
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -40,6 +41,7 @@ export default function App() {
   const popTimer = useRef(null)
 
   const month = useMemo(() => thisMonthStats(items), [items])
+  const photoUrls = usePhotoUrls(items, extras)
 
   // Short "+₱395 profit" pop after a sale; CSS keeps it still for reduced-motion users
   const showPop = useCallback((profit) => {
@@ -222,6 +224,7 @@ export default function App() {
             onQuickStatus={quickStatus}
             onToast={showToast}
             extras={extras}
+            photoUrls={photoUrls}
             month={month}
             goal={goal}
             onEditGoal={() => setGoalOpen(true)}
@@ -250,6 +253,7 @@ export default function App() {
           item={editing}
           items={items}
           extras={extras}
+          photoUrls={photoUrls}
           onClose={() => setEditing(null)}
           onSaved={async (action, prev) => {
             const id = editing.id

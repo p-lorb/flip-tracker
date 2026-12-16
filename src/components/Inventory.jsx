@@ -18,7 +18,7 @@ export const TODOS = [
   { key: 'meetups', label: 'Meetups today', test: isMeetupToday, tone: 'today' },
 ]
 
-export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast, month, goal, onEditGoal, extras }) {
+export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast, month, goal, onEditGoal, extras, photoUrls = {} }) {
   const [filter, setFilter] = useState('active')
   const [search, setSearch] = useState('')
   const [todo, setTodo] = useState(null)
@@ -135,7 +135,7 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
 
       <div className="list">
         {shown.map((item) => (
-          <ItemCard key={item.id} item={item} onEdit={onEdit} onQuickStatus={onQuickStatus} onToast={onToast} />
+          <ItemCard key={item.id} item={item} photoUrl={photoUrls[item.photo_path]?.url} onEdit={onEdit} onQuickStatus={onQuickStatus} onToast={onToast} />
         ))}
       </div>
     </section>
@@ -181,7 +181,7 @@ function ageTone(days) {
   return 'stale'
 }
 
-function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
+function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onToast }) {
   const drop = needsPriceDrop(item)
   const sinceChange = daysSince(item.price_changed_at || item.listed_at)
   const sold = item.status === 'sold'
@@ -223,7 +223,9 @@ function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
       <button className="item-main" onClick={() => onEdit(item)}>
         <div className="item-top">
           <h3>
-            <CategoryIcon category={item.category} />
+            {photoUrl
+              ? <img className="thumb" src={photoUrl} alt="" loading="lazy" width="40" height="40" />
+              : <CategoryIcon category={item.category} />}
             <span>{item.name}</span>
           </h3>
           <span className={`status s-${item.status}`}>{STATUS_LABEL[item.status]}</span>

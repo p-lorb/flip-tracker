@@ -5,7 +5,8 @@
 -- the dates/days-held, withdrawals, settings, listing_text and reserved/photos migrations).
 --
 -- Requires: public.admin_users (user_id uuid) from the Lovelyn It project.
--- Only users listed there can read or change any flip_ data.
+-- Only users listed there can read or change any flip_ data or item photos.
+-- Item photos use Supabase Storage (a private flip-photos bucket).
 --
 -- Runs in one transaction: if anything fails, nothing is created.
 
@@ -73,7 +74,8 @@ create table public.flip_items (
   buyer_name text,
   buyer_contact text,
   meetup_at timestamptz,
-  meetup_place text
+  meetup_place text,
+  photo_path text  -- file in the private flip-photos bucket
 );
 
 create index on public.flip_items (status);
@@ -160,5 +162,27 @@ grant select, insert, update, delete
   to authenticated;
 
 grant select on public.flip_item_stats to authenticated;
+
+-- Item photos: private Storage bucket, admin only -------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('flip-photos', 'flip-photos', false, 5242880, array['image/jpeg'])
+on conflict (id) do nothing;
+
+create policy "flip photos: admins read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'flip-photos' and public.flip_is_admin());
+
+create policy "flip photos: admins upload" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'flip-photos' and public.flip_is_admin());
+
+create policy "flip photos: admins update" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'flip-photos' and public.flip_is_admin())
+  with check (bucket_id = 'flip-photos' and public.flip_is_admin());
+
+create policy "flip photos: admins delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'flip-photos' and public.flip_is_admin());
 
 commit;

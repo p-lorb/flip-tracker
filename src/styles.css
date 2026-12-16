@@ -159,6 +159,25 @@ label.check input { width: 20px; height: 20px; accent-color: var(--gold); }
 .meet-line { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--blue); }
 .meet-line.today::before { content: '● '; }
 
+/* Item photo (item form) */
+.photo-field { display: flex; align-items: center; gap: 14px; }
+.photo-preview {
+  width: 88px; height: 88px; flex-shrink: 0; padding: 0; border: 0; border-radius: 14px; overflow: hidden;
+  background: var(--raised); cursor: zoom-in;
+}
+.photo-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-preview.loading { cursor: default; }
+.photo-preview:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.photo-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.lightbox {
+  position: fixed; inset: 0; z-index: 40; background: rgba(10, 8, 5, 0.94);
+  display: grid; place-items: center; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); cursor: zoom-out;
+}
+.lightbox img { max-width: 100%; max-height: calc(100vh - 100px); border-radius: 14px; object-fit: contain; }
+.lightbox-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; }
+
 /* Buyer details (Reserve dialog and item form) */
 .buyer-fields { display: grid; gap: 12px; }
 .place-quick { display: flex; gap: 8px; margin-top: -4px; }
@@ -195,6 +214,8 @@ label.check input { width: 20px; height: 20px; accent-color: var(--gold); }
 .item-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .item-top h3 { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .cat-icon { color: var(--gold); flex-shrink: 0; }
+.thumb { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: var(--raised); }
+.item-top h3 > span { min-width: 0; overflow-wrap: anywhere; }
 .actions { display: flex; gap: 8px; justify-content: flex-end; padding: 0 18px 16px; flex-wrap: wrap; }
 
 .status { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }

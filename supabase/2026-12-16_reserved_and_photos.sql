@@ -3,6 +3,11 @@
 -- Adds to flip_items:
 --   buyer_name, buyer_contact  who reserved it (private; never exported by the app)
 --   meetup_at, meetup_place    when and where (or 'J&T shipping')
+--   photo_path                 the item's photo in the private flip-photos bucket
+--
+-- Creates the private Storage bucket "flip-photos" (JPEG only, 5 MB max).
+-- Only admins (public.flip_is_admin()) can view, add, change or delete its
+-- files; the app shows photos through short-lived signed URLs.
 --
 -- flip_item_stats selects i.*, which Postgres expands when the view is created,
 -- so the view is dropped and created again to include the new columns, and its
@@ -16,9 +21,8 @@ alter table public.flip_items
   add column if not exists buyer_name text,
   add column if not exists buyer_contact text,
   add column if not exists meetup_at timestamptz,
-  add column if not exists meetup_place text;
-
--- Photo column: added in the photos step
+  add column if not exists meetup_place text,
+  add column if not exists photo_path text;
 
 drop view if exists public.flip_item_stats;
 
@@ -45,7 +49,33 @@ from public.flip_items i;
 revoke all on public.flip_item_stats from anon;
 grant select on public.flip_item_stats to authenticated;
 
--- Photo storage: added in the photos step
+-- Private photo bucket ----------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('flip-photos', 'flip-photos', false, 5242880, array['image/jpeg'])
+on conflict (id) do update
+  set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "flip photos: admins read" on storage.objects;
+drop policy if exists "flip photos: admins upload" on storage.objects;
+drop policy if exists "flip photos: admins update" on storage.objects;
+drop policy if exists "flip photos: admins delete" on storage.objects;
+
+create policy "flip photos: admins read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'flip-photos' and public.flip_is_admin());
+
+create policy "flip photos: admins upload" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'flip-photos' and public.flip_is_admin());
+
+create policy "flip photos: admins update" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'flip-photos' and public.flip_is_admin())
+  with check (bucket_id = 'flip-photos' and public.flip_is_admin());
+
+create policy "flip photos: admins delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'flip-photos' and public.flip_is_admin());
 
 commit;
 

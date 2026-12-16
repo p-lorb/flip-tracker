@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Camera } from 'lucide-react'
 import { supabase } from '../supabase'
 import { BUYER_FIELDS, STATUSES, STATUS_LABEL, previousValues, dateToTimestamp, fmtDate, toDateInput, todayISO, toNumberOrNull } from '../format'
 import Modal from './Modal'
+import PhotoLightbox from './PhotoLightbox'
+import { compressImage, deletePhoto, uploadPhoto } from '../photos'
 import BuyerFields, { buyerForm, buyerPayload } from './BuyerFields'
 
 const EDITABLE = [
@@ -9,7 +12,7 @@ const EDITABLE = [
   'list_price', 'floor_price', 'checks_passed', 'test_notes', 'notes', 'listing_text',
 ]
 
-export default function ItemForm({ item, items, extras, onClose, onSaved }) {
+export default function ItemForm({ item, items, extras, photoUrls = {}, onClose, onSaved }) {
   const isNew = !item.id
   const wasSold = item.status === 'sold'
   const [form, setForm] = useState(() => {
@@ -31,6 +34,37 @@ export default function ItemForm({ item, items, extras, onClose, onSaved }) {
   const [buyer, setBuyer] = useState(() => buyerForm(item))
   const showBuyer = extras && form.status === 'reserved'
   const [busy, setBusy] = useState(false)
+
+  // Photo: a new one waiting to upload ({ blob, url }), or the saved one unless removed
+  const [newPhoto, setNewPhoto] = useState(null)
+  const [photoRemoved, setPhotoRemoved] = useState(false)
+  const [preparing, setPreparing] = useState(false)
+  const [bigPhoto, setBigPhoto] = useState(false)
+  const fileInput = useRef(null)
+  const savedPhoto = !photoRemoved && item.photo_path ? item.photo_path : null
+  const hasPhoto = Boolean(newPhoto || savedPhoto)
+  const photoSrc = newPhoto?.url || (savedPhoto && photoUrls[savedPhoto]?.url) || null
+  useEffect(() => () => newPhoto && URL.revokeObjectURL(newPhoto.url), [newPhoto])
+
+  async function pickPhoto(e) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // picking the same file again still fires onChange
+    if (!file) return
+    setPreparing(true)
+    setError('')
+    try {
+      const blob = await compressImage(file)
+      setNewPhoto({ blob, url: URL.createObjectURL(blob) })
+    } catch (err) {
+      setError(err.message)
+    }
+    setPreparing(false)
+  }
+
+  function removePhoto() {
+    setNewPhoto(null)
+    setPhotoRemoved(true)
+  }
   const [error, setError] = useState('')
 
   const categories = useMemo(
@@ -97,15 +131,33 @@ export default function ItemForm({ item, items, extras, onClose, onSaved }) {
       return
     }
 
-    const query = isNew
-      ? supabase.from('flip_items').insert(payload)
-      : supabase.from('flip_items').update(payload).eq('id', item.id)
-    // Status changes on an existing item can be undone from the toast
+    // Status changes on an existing item can be undone from the toast (the photo is left as it is)
     const prev = !isNew && payload.status !== item.status
       ? previousValues(item, payload)
       : null
+
+    // Upload a new photo first; the old file is only deleted once the item has saved
+    let uploaded = null
+    if (extras && newPhoto) {
+      try {
+        uploaded = await uploadPhoto(newPhoto.blob)
+      } catch (err) {
+        setError(err.message)
+        setBusy(false)
+        return
+      }
+      payload.photo_path = uploaded
+    } else if (extras && photoRemoved && item.photo_path) {
+      payload.photo_path = null
+    }
+
+    const query = isNew
+      ? supabase.from('flip_items').insert(payload)
+      : supabase.from('flip_items').update(payload).eq('id', item.id)
     const { error } = await query
     setBusy(false)
+    if (error) await deletePhoto(uploaded)
+    else if ('photo_path' in payload && item.photo_path) await deletePhoto(item.photo_path)
     if (error) {
       setError(/listing_text/.test(error.message)
         ? 'Listing text can\'t be saved until the listing_text SQL has been run in Supabase. Clear the Listing box to save the rest.'
@@ -117,6 +169,7 @@ export default function ItemForm({ item, items, extras, onClose, onSaved }) {
     if (!window.confirm(`Delete "${item.name}"? This can't be undone.`)) return
     setBusy(true)
     const { error } = await supabase.from('flip_items').delete().eq('id', item.id)
+    if (!error) await deletePhoto(item.photo_path)
     setBusy(false)
     if (error) setError(error.message)
     else onSaved('deleted')
@@ -125,6 +178,26 @@ export default function ItemForm({ item, items, extras, onClose, onSaved }) {
   return (
     <Modal title={isNew ? 'New item' : 'Edit item'} onClose={onClose}>
       <form onSubmit={save} className="form">
+        {extras && (
+          <div className="photo-field">
+            {hasPhoto && (
+              photoSrc
+                ? (
+                  <button type="button" className="photo-preview" onClick={() => setBigPhoto(true)} aria-label="Open photo larger">
+                    <img src={photoSrc} alt="" />
+                  </button>
+                )
+                : <span className="photo-preview loading" aria-label="Loading photo" />
+            )}
+            <div className="photo-actions">
+              <button type="button" className="btn secondary small" onClick={() => fileInput.current?.click()} disabled={preparing}>
+                <Camera size={15} aria-hidden="true" /> {preparing ? 'Preparing…' : hasPhoto ? 'Change photo' : 'Add photo'}
+              </button>
+              {hasPhoto && <button type="button" className="btn ghost small" onClick={removePhoto}>Remove</button>}
+            </div>
+            <input ref={fileInput} type="file" accept="image/*" className="visually-hidden" tabIndex={-1} onChange={pickPhoto} />
+          </div>
+        )}
         <label>
           Name
           <input value={form.name} onChange={set('name')} required placeholder="e.g. G102" />
@@ -248,9 +321,10 @@ export default function ItemForm({ item, items, extras, onClose, onSaved }) {
             <button type="button" className="btn danger" onClick={remove} disabled={busy}>Delete</button>
           )}
           <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-          <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+          <button className="btn primary" disabled={busy || preparing}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
       </form>
+      {bigPhoto && photoSrc && <PhotoLightbox src={photoSrc} alt={form.name || 'Item photo'} onClose={() => setBigPhoto(false)} />}
     </Modal>
   )
 }
