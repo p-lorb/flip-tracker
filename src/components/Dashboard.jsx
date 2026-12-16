@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Download, Trash2 } from 'lucide-react'
-import { BUYER_FIELDS, categoryName, fastestFlips, fmtDate, fmtDays, fmtMonth, isInStock, monthKey, moneyOrLoss, needsPriceDrop, nextMonth, peso, sellSpeedByCategory, signedPeso, soldWithoutBoughtDate, toCSV, todayISO } from '../format'
+import { BUYER_FIELDS, categoryName, fastestFlips, fmtDate, fmtDays, fmtMonth, isInStock, missingDateText, monthKey, moneyOrLoss, needsPriceDrop, nextMonth, peso, sellSpeedByCategory, signedPeso, soldMissingDates, toCSV, todayISO } from '../format'
 import { downloadFile } from '../clipboard'
 import CategoryIcon from './CategoryIcon'
 import ProfitPill from './ProfitPill'
@@ -83,7 +83,7 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
       bestFlips,
       speed: sellSpeedByCategory(items),
       fastest: fastestFlips(items, 5),
-      noBoughtDate: soldWithoutBoughtDate(items),
+      missingDates: soldMissingDates(items),
     }
   }, [items])
 
@@ -123,7 +123,7 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
         />
       </div>
 
-      <SellsFast categories={stats.speed} fastest={stats.fastest} noBoughtDate={stats.noBoughtDate} onEdit={onEdit} />
+      <SellsFast categories={stats.speed} fastest={stats.fastest} missingDates={stats.missingDates} onEdit={onEdit} />
 
       <ProfitByMonth months={stats.months} olderMonths={stats.olderMonths} undated={stats.undated} />
 
@@ -337,7 +337,7 @@ function ProfitByMonth({ months, olderMonths, undated }) {
 const FEW_SALES = 3
 const pct = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}${Math.abs(n)}%`)
 
-function SellsFast({ categories, fastest, noBoughtDate, onEdit }) {
+function SellsFast({ categories, fastest, missingDates, onEdit }) {
   const [open, setOpen] = useState(null)
   const fastestCat = categories[0]?.avgDays != null ? categories[0].category : null
   return (
@@ -393,19 +393,21 @@ function SellsFast({ categories, fastest, noBoughtDate, onEdit }) {
       )}
       {categories.length > 0 && <p className="muted small speed-note">Days are from bought to sold. ROI is total profit ÷ total cost. Tap a category to see its sales.</p>}
 
-      {noBoughtDate.length > 0 && (
-        <p className="small missing-dates">
-          <span className="warn">
-            {noBoughtDate.length} sold {noBoughtDate.length === 1 ? 'item has' : 'items have'} no bought date, so{' '}
-            {noBoughtDate.length === 1 ? "it's" : "they're"} left out of the day counts:
-          </span>{' '}
-          {noBoughtDate.map((i, idx) => (
-            <span key={i.id}>
-              <button type="button" className="inline-link" onClick={() => onEdit(i)}>{i.name}</button>
-              {idx < noBoughtDate.length - 1 && ', '}
-            </span>
-          ))}
-        </p>
+      {missingDates.length > 0 && (
+        <div className="small missing-dates">
+          <p className="warn">
+            {missingDates.length} sold {missingDates.length === 1 ? 'item is' : 'items are'} missing a date, so{' '}
+            {missingDates.length === 1 ? "it's" : "they're"} left out of the day counts. Tap one to add it:
+          </p>
+          <ul>
+            {missingDates.map((i) => (
+              <li key={i.id}>
+                <button type="button" className="inline-link" onClick={() => onEdit(i)}>{i.name}</button>
+                <span className="muted"> · {missingDateText(i)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <h3 className="subhead fastest-head">Fastest flips</h3>
@@ -466,6 +468,15 @@ function SoldList({ id, items, onEdit }) {
     })
   }, [items, sort])
 
+  // The 3 quickest sales in this category get a green day chip, whatever the sort
+  const fastestIds = useMemo(() => new Set(
+    items
+      .filter((i) => i.days_held != null)
+      .sort((a, b) => Number(a.days_held) - Number(b.days_held))
+      .slice(0, 3)
+      .map((i) => i.id)
+  ), [items])
+
   return (
     <div className="sold-list" id={id}>
       <div className="sort-toggle" role="group" aria-label="Sort sales">
@@ -487,10 +498,12 @@ function SoldList({ id, items, onEdit }) {
             <span className="sold-name">{i.name}</span>
             <ProfitPill profit={i.profit} cost={i.cost_basis} />
           </span>
-          <span className="sold-meta muted">
-            <span>{i.days_held == null ? 'no bought date' : fmtDays(Number(i.days_held))}</span>
-            <span>{peso(i.cost_basis)} → {peso(i.sold_price)}</span>
-            {i.sold_at && <span>Sold {fmtDate(i.sold_at)}</span>}
+          <span className="sold-meta">
+            {i.days_held == null
+              ? <span className="mchip aging">{missingDateText(i)}</span>
+              : <span className={fastestIds.has(i.id) ? 'mchip fresh' : 'mchip'}>{fmtDays(Number(i.days_held))}</span>}
+            <span className="sold-prices">{peso(i.cost_basis)} → {peso(i.sold_price)}</span>
+            {i.sold_at && <span className="sold-date muted">Sold {fmtDate(i.sold_at)}</span>}
           </span>
         </button>
       ))}

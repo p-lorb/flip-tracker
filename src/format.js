@@ -216,8 +216,21 @@ export function categoryName(category) {
   return CATEGORY_NAMES[key] || key.replace(/(^|[\s\-/])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase())
 }
 
-// Sold items with no bought date (left out of the day counts)
-export const soldWithoutBoughtDate = (items) => items.filter((i) => i.status === 'sold' && !i.bought_at)
+// days_held is null for a sale when either date is missing, so say which one
+export function missingDates(item) {
+  const missing = []
+  if (!item.bought_at) missing.push('bought')
+  if (item.status === 'sold' && !item.sold_at) missing.push('sold')
+  return missing
+}
+// "no bought date", "no sold date" or "no bought or sold date"
+export function missingDateText(item) {
+  const missing = missingDates(item)
+  return missing.length ? `no ${missing.join(' or ')} date` : ''
+}
+// Sold items left out of the day counts because a date is missing
+export const soldMissingDates = (items) =>
+  items.filter((i) => i.status === 'sold' && missingDates(i).length > 0)
 
 // ---- Reserved: buyer and meetup (private, never exported or copied) -------
 export const BUYER_FIELDS = ['buyer_name', 'buyer_contact', 'meetup_at', 'meetup_place']
