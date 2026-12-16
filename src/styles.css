@@ -122,6 +122,21 @@ label.check input { width: 20px; height: 20px; accent-color: var(--gold); }
 .chip span { margin-left: 4px; font-variant-numeric: tabular-nums; }
 .chip.active { background: var(--gold); color: var(--on-gold); }
 
+/* "To do" strip at the top of Inventory */
+.todo { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; min-width: 0; }
+.todo-label { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: 0.02em; flex-shrink: 0; }
+.todo-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; padding: 2px; }
+.todo-chip {
+  flex-shrink: 0; background: var(--gold-bg); color: var(--gold); border: 0; border-radius: 999px;
+  padding: 7px 12px; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.todo-chip span { font-variant-numeric: tabular-nums; opacity: 0.85; }
+.todo-chip.active { background: var(--gold); color: var(--on-gold); }
+.todo-chip.today { background: var(--blue-bg); color: var(--blue); }
+.todo-chip.today.active { background: var(--blue); color: var(--bg); }
+.todo-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.todo-showing { margin: -4px 0 10px; }
+
 /* Monthly profit goal */
 .goal { background: var(--card); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
 .goal-head { display: flex; justify-content: space-between; align-items: center; }

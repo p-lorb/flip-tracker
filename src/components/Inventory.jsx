@@ -8,9 +8,26 @@ import GoalBar from './GoalBar'
 
 const FILTERS = ['active', ...STATUSES, 'all']
 
+// "To do" chips: each one filters the list to the items that need that job done.
+// A chip only shows when it has something in it.
+export const TODOS = [
+  { key: 'untested', label: 'Not tested', test: (i) => isInStock(i) && !i.checks_passed },
+  { key: 'unlisted', label: 'Not listed yet', test: (i) => i.status === 'bought' || i.status === 'testing' },
+  { key: 'drop', label: 'Price drop due', test: needsPriceDrop },
+  { key: 'nodate', label: 'Missing bought date', test: (i) => !i.bought_at },
+]
+
 export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast, month, goal, onEditGoal }) {
   const [filter, setFilter] = useState('active')
   const [search, setSearch] = useState('')
+  const [todo, setTodo] = useState(null)
+
+  const todos = useMemo(
+    () => TODOS.map((t) => ({ ...t, count: items.filter(t.test).length })).filter((t) => t.count > 0),
+    [items]
+  )
+  // If the last item of a chip gets done, the chip goes away and the list goes back to normal
+  const activeTodo = todos.find((t) => t.key === todo) || null
 
   const counts = useMemo(() => {
     const c = { all: items.length, active: items.filter(isInStock).length }
@@ -32,16 +49,41 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase()
     return items
-      .filter((i) => (filter === 'all' ? true : filter === 'active' ? isInStock(i) : i.status === filter))
+      .filter((i) =>
+        activeTodo ? activeTodo.test(i)
+          : filter === 'all' ? true : filter === 'active' ? isInStock(i) : i.status === filter
+      )
       .filter((i) =>
         !q ? true : [i.name, i.brand, i.category, i.category && categoryName(i.category)].filter(Boolean).some((v) => v.toLowerCase().includes(q))
       )
       // Items that need a price drop float to the top
       .sort((a, b) => Number(needsPriceDrop(b)) - Number(needsPriceDrop(a)))
-  }, [items, filter, search])
+  }, [items, filter, search, activeTodo])
 
   return (
     <section>
+      {todos.length > 0 && (
+        <div className="todo" role="group" aria-label="To do">
+          <span className="todo-label">To do</span>
+          <div className="todo-chips">
+            {todos.map((t) => {
+              const on = activeTodo?.key === t.key
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  className={on ? 'todo-chip active' : 'todo-chip'}
+                  aria-pressed={on}
+                  onClick={() => setTodo(on ? null : t.key)}
+                >
+                  {t.label} <span>({t.count})</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <GoalBar month={month.month} profit={month.profit} goal={goal} onEdit={onEditGoal} />
 
       <div className="summary">
@@ -68,13 +110,23 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
 
       <div className="chips">
         {FILTERS.map((f) => (
-          <button key={f} className={filter === f ? 'chip active' : 'chip'} onClick={() => setFilter(f)}>
+          <button
+            key={f}
+            className={!activeTodo && filter === f ? 'chip active' : 'chip'}
+            onClick={() => { setFilter(f); setTodo(null) }}
+          >
             {f === 'active' ? 'In stock' : f === 'all' ? 'All' : STATUS_LABEL[f]} <span>{counts[f]}</span>
           </button>
         ))}
       </div>
 
       {loading && items.length === 0 && <p className="muted">Loading items…</p>}
+      {activeTodo && (
+        <p className="todo-showing muted small">
+          Showing {activeTodo.label.toLowerCase()} ({shown.length})
+          <button type="button" className="link" onClick={() => setTodo(null)}>Clear</button>
+        </p>
+      )}
       {!loading && shown.length === 0 && <p className="muted">Nothing here yet.</p>}
 
       <div className="list">
