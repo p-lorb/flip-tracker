@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import { supabase } from '../supabase'
-import { STATUSES, STATUS_LABEL, dateToTimestamp, fmtDate, toDateInput, todayISO, toNumberOrNull } from '../format'
+import { BUYER_FIELDS, STATUSES, STATUS_LABEL, dateToTimestamp, fmtDate, toDateInput, todayISO, toNumberOrNull } from '../format'
 import Modal from './Modal'
+import BuyerFields, { buyerForm, buyerPayload } from './BuyerFields'
 
 const EDITABLE = [
   'name', 'brand', 'category', 'condition', 'cost_basis', 'status',
   'list_price', 'floor_price', 'checks_passed', 'test_notes', 'notes', 'listing_text',
 ]
 
-export default function ItemForm({ item, items, onClose, onSaved }) {
+export default function ItemForm({ item, items, extras, onClose, onSaved }) {
   const isNew = !item.id
   const wasSold = item.status === 'sold'
   const [form, setForm] = useState(() => {
@@ -27,6 +28,8 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
     return base
   })
   const showSale = wasSold && form.status === 'sold'
+  const [buyer, setBuyer] = useState(() => buyerForm(item))
+  const showBuyer = extras && form.status === 'reserved'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -62,6 +65,12 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
     // Only sent when it changed, so saving still works before the listing_text column exists.
     const listing = form.listing_text.trim() ? form.listing_text : null
     if (listing !== (item.listing_text?.trim() ? item.listing_text : null)) payload.listing_text = listing
+
+    // Buyer details live with the reservation: kept when sold, cleared when it goes back
+    if (showBuyer) Object.assign(payload, buyerPayload(buyer))
+    else if (extras && form.status !== 'sold' && BUYER_FIELDS.some((k) => item[k] != null)) {
+      for (const k of BUYER_FIELDS) payload[k] = null
+    }
 
     if (showSale) {
       payload.sold_price = toNumberOrNull(form.sold_price)
@@ -163,6 +172,12 @@ export default function ItemForm({ item, items, onClose, onSaved }) {
             <input type="number" step="0.01" min="0" inputMode="decimal" value={form.floor_price} onChange={set('floor_price')} />
           </label>
         </div>
+        {showBuyer && (
+          <div className="form-section">
+            <span className="label">Buyer · only you can see this</span>
+            <BuyerFields value={buyer} onChange={setBuyer} />
+          </div>
+        )}
         <label>
           Bought on
           <input type="date" value={form.bought_at} onChange={set('bought_at')} />

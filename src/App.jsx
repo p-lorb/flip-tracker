@@ -9,7 +9,10 @@ import SellDialog from './components/SellDialog'
 import WithdrawalForm from './components/WithdrawalForm'
 import BuyCheck from './components/BuyCheck'
 import GoalForm from './components/GoalForm'
-import { DEFAULT_MONTHLY_GOAL, STATUS_LABEL, fmtDate, peso, signedPeso, thisMonthStats } from './format'
+import ReserveDialog from './components/ReserveDialog'
+import { BUYER_FIELDS, DEFAULT_MONTHLY_GOAL, STATUS_LABEL, fmtDate, peso, signedPeso, thisMonthStats } from './format'
+
+const EXTRA_COLUMNS = [...BUYER_FIELDS].join(',')
 
 export default function App() {
   const [session, setSession] = useState(null)
@@ -24,6 +27,9 @@ export default function App() {
   const [editing, setEditing] = useState(null) // null = closed, {} = new item, item = edit
   const [bundleOpen, setBundleOpen] = useState(false)
   const [selling, setSelling] = useState(null)
+  const [reserving, setReserving] = useState(null)
+  // True once the buyer/meetup/photo migration has been run; until then those parts stay hidden
+  const [extras, setExtras] = useState(false)
   const [toast, setToast] = useState('')
   const toastTimer = useRef(null)
   const [goal, setGoal] = useState(DEFAULT_MONTHLY_GOAL)
@@ -63,7 +69,7 @@ export default function App() {
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
-    const [itemsRes, withdrawalsRes, goalRes] = await Promise.all([
+    const [itemsRes, withdrawalsRes, goalRes, extrasRes] = await Promise.all([
       supabase
         .from('flip_item_stats')
         .select('*')
@@ -78,7 +84,10 @@ export default function App() {
         .select('value')
         .eq('key', 'monthly_goal')
         .maybeSingle(),
+      // Errors (and stays hidden) until the new columns exist in the view
+      supabase.from('flip_item_stats').select(EXTRA_COLUMNS).limit(1),
     ])
+    setExtras(!extrasRes.error)
     if (itemsRes.error) setError(itemsRes.error.message)
     else setItems(itemsRes.data || [])
     if (withdrawalsRes.error) setError((e) => e || `Withdrawals: ${withdrawalsRes.error.message}`)
@@ -104,12 +113,21 @@ export default function App() {
     return true
   }
 
-  async function quickStatus(item, status) {
+  async function quickStatus(item, status, extraPatch = null) {
     if (status === 'sold') {
       setSelling(item)
       return
     }
-    const patch = { status }
+    // Reserving asks for optional buyer details first
+    if (status === 'reserved' && extras && !extraPatch) {
+      setReserving(item)
+      return
+    }
+    const patch = { status, ...extraPatch }
+    // Buyer details belong to the reservation: clear them when it ends without a sale
+    if (extras && status !== 'reserved' && BUYER_FIELDS.some((k) => item[k] != null)) {
+      for (const k of BUYER_FIELDS) patch[k] = null
+    }
     if (status === 'listed' && !item.listed_at) patch.listed_at = new Date().toISOString()
     // Undoing a sale clears the sale fields so profit stays correct
     if (item.status === 'sold') {
@@ -187,6 +205,7 @@ export default function App() {
             onEdit={(item) => setEditing(item)}
             onQuickStatus={quickStatus}
             onToast={showToast}
+            extras={extras}
             month={month}
             goal={goal}
             onEditGoal={() => setGoalOpen(true)}
@@ -214,6 +233,7 @@ export default function App() {
         <ItemForm
           item={editing}
           items={items}
+          extras={extras}
           onClose={() => setEditing(null)}
           onSaved={async (action) => {
             setEditing(null)
@@ -245,6 +265,17 @@ export default function App() {
               setSelling(null)
               showPop(patch.sold_price - patch.sell_fees - Number(selling.cost_basis))
             }
+          }}
+        />
+      )}
+
+      {reserving && (
+        <ReserveDialog
+          item={reserving}
+          onClose={() => setReserving(null)}
+          onConfirm={async (details) => {
+            await quickStatus(reserving, 'reserved', details || {})
+            setReserving(null)
           }}
         />
       )}

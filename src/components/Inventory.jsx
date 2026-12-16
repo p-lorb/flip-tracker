@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { STATUS_LABEL, STATUSES, categoryName, daysSince, fmtDate, isInStock, needsPriceDrop, peso } from '../format'
+import { STATUS_LABEL, STATUSES, categoryName, contactHref, daysFromToday, daysSince, fmtDate, fmtMeetup, isInStock, isMeetupToday, meetupLine, needsPriceDrop, peso, upcomingMeetups } from '../format'
 import { copyText } from '../clipboard'
-import { Copy } from 'lucide-react'
+import { Copy, MessageCircle, Phone } from 'lucide-react'
 import CategoryIcon from './CategoryIcon'
 import ProfitPill from './ProfitPill'
 import GoalBar from './GoalBar'
@@ -15,9 +15,10 @@ export const TODOS = [
   { key: 'unlisted', label: 'Not listed yet', test: (i) => i.status === 'bought' || i.status === 'testing' },
   { key: 'drop', label: 'Price drop due', test: needsPriceDrop },
   { key: 'nodate', label: 'Missing bought date', test: (i) => !i.bought_at },
+  { key: 'meetups', label: 'Meetups today', test: isMeetupToday, tone: 'today' },
 ]
 
-export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast, month, goal, onEditGoal }) {
+export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast, month, goal, onEditGoal, extras }) {
   const [filter, setFilter] = useState('active')
   const [search, setSearch] = useState('')
   const [todo, setTodo] = useState(null)
@@ -28,6 +29,7 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
   )
   // If the last item of a chip gets done, the chip goes away and the list goes back to normal
   const activeTodo = todos.find((t) => t.key === todo) || null
+  const meetups = useMemo(() => (extras ? upcomingMeetups(items) : []), [items, extras])
 
   const counts = useMemo(() => {
     const c = { all: items.length, active: items.filter(isInStock).length }
@@ -72,7 +74,7 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
                 <button
                   key={t.key}
                   type="button"
-                  className={on ? 'todo-chip active' : 'todo-chip'}
+                  className={['todo-chip', t.tone, on && 'active'].filter(Boolean).join(' ')}
                   aria-pressed={on}
                   onClick={() => setTodo(on ? null : t.key)}
                 >
@@ -83,6 +85,8 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
           </div>
         </div>
       )}
+
+      {meetups.length > 0 && <Meetups meetups={meetups} onEdit={onEdit} />}
 
       <GoalBar month={month.month} profit={month.profit} goal={goal} onEdit={onEditGoal} />
 
@@ -138,6 +142,38 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
   )
 }
 
+// Upcoming meetups, soonest first; today's stand out
+function Meetups({ meetups, onEdit }) {
+  return (
+    <div className="card meetups">
+      <h3 className="subhead">Meetups</h3>
+      <ul>
+        {meetups.map((i) => {
+          const today = daysFromToday(i.meetup_at) === 0
+          const href = contactHref(i.buyer_contact)
+          return (
+            <li key={i.id} className={today ? 'meetup today' : 'meetup'}>
+              <button type="button" className="meetup-main" onClick={() => onEdit(i)}>
+                <span className="meetup-when">{fmtMeetup(i.meetup_at)}</span>
+                <span className="meetup-what">
+                  <span className="meetup-name">{i.name}</span>
+                  <span className="muted">{[i.buyer_name, i.meetup_place].filter(Boolean).join(' · ')}</span>
+                </span>
+              </button>
+              {href && (
+                <a className="icon-btn meetup-contact" href={href} target="_blank" rel="noreferrer"
+                  aria-label={`${href.startsWith('tel:') ? 'Call' : 'Message'} ${i.buyer_name || 'the buyer'} about ${i.name}`}>
+                  {href.startsWith('tel:') ? <Phone size={18} aria-hidden="true" /> : <MessageCircle size={18} aria-hidden="true" />}
+                </a>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 // Days-in-stock chip colour: green under 14 days, amber 14 to 30, red over 30
 function ageTone(days) {
   if (days < 14) return 'fresh'
@@ -172,6 +208,7 @@ function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
     ? item.profit
     : item.list_price != null ? Number(item.list_price) - Number(item.cost_basis) : null
 
+  const meetLine = meetupLine(item)
   const chips = []
   if (item.bought_at) chips.push({ key: 'bought', text: `Bought ${fmtDate(item.bought_at)}` })
   if (sold && item.sold_at) chips.push({ key: 'sold', text: `Sold ${fmtDate(item.sold_at)}` })
@@ -204,6 +241,9 @@ function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
           {!noPrice && <ProfitPill profit={profit} cost={item.cost_basis} label={sold ? 'Profit' : 'If sold'} />}
         </div>
 
+        {meetLine && (
+          <p className={isMeetupToday(item) ? 'meet-line today' : 'meet-line'}>{meetLine}</p>
+        )}
         {chips.length > 0 && (
           <div className="meta-chips">
             {chips.map((c) => (

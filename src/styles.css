@@ -137,6 +137,38 @@ label.check input { width: 20px; height: 20px; accent-color: var(--gold); }
 .todo-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .todo-showing { margin: -4px 0 10px; }
 
+/* Meetups card (reserved items with a meetup time) */
+.meetups { margin-bottom: 14px; padding: 16px 18px 10px; }
+.meetups ul { list-style: none; margin: 0; padding: 0; }
+.meetup { display: flex; align-items: center; gap: 6px; border-radius: 12px; margin: 0 -8px; padding: 0 8px; }
+.meetup + .meetup { box-shadow: 0 -1px 0 var(--raised); }
+.meetup.today { background: var(--blue-bg); box-shadow: none; }
+.meetup.today + .meetup { box-shadow: none; }
+.meetup-main {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; align-items: baseline;
+  background: none; border: 0; padding: 11px 0; text-align: left; color: inherit; font: inherit; cursor: pointer;
+}
+.meetup-main:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 8px; }
+.meetup-when { font-weight: 800; font-size: 14px; color: var(--gold); font-variant-numeric: tabular-nums; }
+.meetup.today .meetup-when { color: var(--blue); }
+.meetup-what { display: grid; min-width: 0; font-size: 13px; }
+.meetup-what > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meetup-name { font-weight: 700; font-size: 14px; }
+.meetup-contact { color: var(--blue); flex-shrink: 0; }
+.meetup-contact:hover { color: var(--blue); background: rgba(166, 198, 238, 0.12); }
+.meet-line { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: var(--blue); }
+.meet-line.today::before { content: '● '; }
+
+/* Buyer details (Reserve dialog and item form) */
+.buyer-fields { display: grid; gap: 12px; }
+.place-quick { display: flex; gap: 8px; margin-top: -4px; }
+.place-quick .chip:not(.active) { background: var(--raised); color: var(--text); }
+.contact-link { color: var(--gold); font-size: 13px; }
+.reserve-hint { margin: -6px 0 0; }
+.form-section { display: grid; gap: 12px; background: var(--bg); border-radius: 14px; padding: 12px; }
+.form-section > .label { margin-bottom: -2px; }
+.form-section input, .form-section select { background: var(--card); }
+
 /* Monthly profit goal */
 .goal { background: var(--card); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
 .goal-head { display: flex; justify-content: space-between; align-items: center; }

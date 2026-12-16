@@ -218,3 +218,68 @@ export function categoryName(category) {
 
 // Sold items with no bought date (left out of the day counts)
 export const soldWithoutBoughtDate = (items) => items.filter((i) => i.status === 'sold' && !i.bought_at)
+
+// ---- Reserved: buyer and meetup (private, never exported or copied) -------
+export const BUYER_FIELDS = ['buyer_name', 'buyer_contact', 'meetup_at', 'meetup_place']
+export const SHIPPING_PLACE = 'J&T shipping'
+
+// Timestamp -> "YYYY-MM-DDTHH:mm" in Manila time (for <input type="datetime-local">)
+export function toDateTimeInput(value) {
+  if (!value) return ''
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(value))
+  const get = (t) => parts.find((p) => p.type === t).value
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`
+}
+
+// "YYYY-MM-DDTHH:mm" typed as Manila time -> timestamp
+export const dateTimeToTimestamp = (v) => (v ? `${v}:00+08:00` : null)
+
+// Whole days from today to the timestamp's date, Manila time (0 = today, 1 = tomorrow, -1 = yesterday)
+export function daysFromToday(value) {
+  const utc = (iso) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) }
+  return Math.round((utc(toDateInput(value)) - utc(todayISO())) / 86400000)
+}
+
+const timeOf = (value) => new Date(value).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' })
+
+// "Today 3:00 PM", "Tomorrow 3:00 PM", "Thu 3:00 PM" (this week), "Dec 24, 3:00 PM"
+export function fmtMeetup(value) {
+  if (!value) return ''
+  const d = daysFromToday(value)
+  const t = timeOf(value)
+  if (d === 0) return `Today ${t}`
+  if (d === 1) return `Tomorrow ${t}`
+  if (d > 1 && d < 7) return `${new Date(value).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short' })} ${t}`
+  return `${new Date(value).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' })}, ${t}`
+}
+
+export const isMeetupToday = (i) => i.status === 'reserved' && Boolean(i.meetup_at) && daysFromToday(i.meetup_at) === 0
+
+// One short line for a reserved item: "Meetup Thu 3:00 PM · SM Bacoor"
+export function meetupLine(item) {
+  if (item.status !== 'reserved') return ''
+  const shipping = item.meetup_place === SHIPPING_PLACE
+  const when = item.meetup_at ? `${shipping ? 'Ships' : 'Meetup'} ${fmtMeetup(item.meetup_at)}` : ''
+  const parts = [when, shipping && when ? null : item.meetup_place].filter(Boolean)
+  if (parts.length) return parts.join(' · ')
+  return item.buyer_name ? `Reserved for ${item.buyer_name}` : ''
+}
+
+// Reserved items with a meetup today or later, soonest first
+export function upcomingMeetups(items) {
+  return items
+    .filter((i) => i.status === 'reserved' && i.meetup_at && daysFromToday(i.meetup_at) >= 0)
+    .sort((a, b) => new Date(a.meetup_at) - new Date(b.meetup_at))
+}
+
+// A Messenger link or a phone number -> something tappable, or null for plain text
+export function contactHref(contact) {
+  const c = (contact || '').trim()
+  if (!c) return null
+  if (/^https?:\/\//i.test(c)) return c
+  if (/^(m\.me|(www\.)?messenger\.com|(www\.|m\.)?facebook\.com|fb\.com)\//i.test(c)) return `https://${c}`
+  if (/^\+?[\d\s()-]{7,}$/.test(c)) return `tel:${c.replace(/[^\d+]/g, '')}`
+  return null
+}

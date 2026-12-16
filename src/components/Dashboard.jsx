@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, Download, Trash2 } from 'lucide-react'
-import { categoryName, fastestFlips, fmtDate, fmtDays, fmtMonth, isInStock, monthKey, moneyOrLoss, needsPriceDrop, nextMonth, peso, sellSpeedByCategory, signedPeso, soldWithoutBoughtDate, toCSV, todayISO } from '../format'
+import { BUYER_FIELDS, categoryName, fastestFlips, fmtDate, fmtDays, fmtMonth, isInStock, monthKey, moneyOrLoss, needsPriceDrop, nextMonth, peso, sellSpeedByCategory, signedPeso, soldWithoutBoughtDate, toCSV, todayISO } from '../format'
 import { downloadFile } from '../clipboard'
 import CategoryIcon from './CategoryIcon'
 import ProfitPill from './ProfitPill'
 import GoalBar from './GoalBar'
 
 const MAX_MONTHS = 12
+const PRIVATE_COLUMNS = new Set([...BUYER_FIELDS, 'photo_path'])
 
 // Losses read "−₱25", like the profit pills; gains stay "₱250"
 const monthPeso = (n) => (n < 0 ? signedPeso(n) : peso(n))
@@ -90,7 +91,9 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
   const profitKept = stats.totalProfit - withdrawn
 
   function exportCSV() {
-    downloadFile(`flip-tracker-${todayISO()}.csv`, '\uFEFF' + toCSV(items), 'text/csv;charset=utf-8')
+    // Buyer details and photo paths stay private: they're left out of the export
+    const rows = items.map((i) => Object.fromEntries(Object.entries(i).filter(([k]) => !PRIVATE_COLUMNS.has(k))))
+    downloadFile(`flip-tracker-${todayISO()}.csv`, '\uFEFF' + toCSV(rows), 'text/csv;charset=utf-8')
   }
 
   return (
