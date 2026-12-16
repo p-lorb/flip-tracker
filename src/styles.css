@@ -282,13 +282,47 @@ td { font-variant-numeric: tabular-nums; border-top: 1px solid var(--raised); }
 
 /* What sells fast */
 .speed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.speed-row { background: var(--bg); border-radius: 12px; padding: 12px 14px; border: 1px solid transparent; }
-.speed-row.top { border-color: var(--gold); background: var(--gold-bg); }
+.speed-row { background: var(--bg); border-radius: 12px; border: 1px solid transparent; overflow: hidden; }
+.speed-row.top { border-color: var(--gold); }
+.speed-row.top .speed-toggle { background: var(--gold-bg); }
+.speed-toggle {
+  display: block; width: 100%; background: none; border: 0; padding: 12px 14px; text-align: left;
+  color: inherit; font: inherit; cursor: pointer; border-radius: 0;
+}
+.speed-toggle:hover { background: rgba(237, 230, 218, 0.04); }
+.speed-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 .speed-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .speed-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-weight: 700; min-width: 0; }
+.speed-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .speed-days { display: grid; justify-items: end; font-size: 20px; font-weight: 800; color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .speed-days small { font-size: 11px; font-weight: 600; }
-.speed-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px 12px; margin: 10px 0 0; }
+.speed-chevron { color: var(--muted); transition: transform 0.2s; }
+.speed-row.open .speed-chevron { transform: rotate(180deg); }
+.speed-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px 12px; margin-top: 10px; }
+.stat { display: grid; }
+.stat-label { font-size: 12px; color: var(--muted); }
+.stat-value { margin-top: 2px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
+.stat-value.pos { color: var(--green); }
+.stat-value.neg { color: var(--loss); }
+.sold-list { padding: 4px 14px 12px; border-top: 1px solid var(--raised); }
+.sort-toggle { display: flex; gap: 4px; background: var(--card); border-radius: 999px; padding: 4px; margin: 10px 0 4px; }
+.sort-toggle .tab { padding: 7px 8px; font-size: 13px; white-space: nowrap; }
+.sold-item {
+  display: grid; gap: 4px; width: 100%; background: none; border: 0; padding: 11px 0;
+  text-align: left; color: inherit; font: inherit; cursor: pointer;
+}
+.sold-item + .sold-item { box-shadow: 0 -1px 0 var(--raised); }
+.sold-item:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+.sold-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sold-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sold-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.show-more { width: 100%; margin-top: 6px; }
+.missing-dates { margin: 10px 0 0; line-height: 1.6; }
+.inline-link {
+  background: none; border: 0; padding: 0; font: inherit; color: var(--gold);
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.inline-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
 .speed-note { margin: 10px 0 0; }
 .fastest-head { margin-top: 20px; }
 .fast-meta { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; flex-shrink: 0; }
@@ -320,8 +354,8 @@ td { font-variant-numeric: tabular-nums; border-top: 1px solid var(--raised); }
 .past-head { font-size: 14px; }
 .past-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .past-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0; }
-.past-grid dt, .speed-stats dt { font-size: 12px; color: var(--muted); }
-.past-grid dd, .speed-stats dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
+.past-grid dt { font-size: 12px; color: var(--muted); }
+.past-grid dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
 
 .export-row { display: flex; justify-content: center; }
 .export-row .btn { display: inline-flex; align-items: center; gap: 8px; }
@@ -377,7 +411,7 @@ td { font-variant-numeric: tabular-nums; border-top: 1px solid var(--raised); }
 /* No movement for people who ask for less motion: the pop just appears and goes */
 @media (prefers-reduced-motion: reduce) {
   .profit-pop { animation: pop-fade 1.8s step-end forwards; transform: translateX(-50%); }
-  .toast, .goal-track span { transition: none; }
+  .toast, .goal-track span, .speed-chevron { transition: none; }
 }
 @keyframes pop-fade {
   0% { opacity: 1; }

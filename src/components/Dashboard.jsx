@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Download, Trash2 } from 'lucide-react'
-import { fastestFlips, fmtDate, fmtDays, fmtMonth, isInStock, monthKey, moneyOrLoss, needsPriceDrop, nextMonth, peso, sellSpeedByCategory, signedPeso, toCSV, todayISO } from '../format'
+import { ChevronDown, Download, Trash2 } from 'lucide-react'
+import { categoryName, fastestFlips, fmtDate, fmtDays, fmtMonth, isInStock, monthKey, moneyOrLoss, needsPriceDrop, nextMonth, peso, sellSpeedByCategory, signedPeso, soldWithoutBoughtDate, toCSV, todayISO } from '../format'
 import { downloadFile } from '../clipboard'
 import CategoryIcon from './CategoryIcon'
 import ProfitPill from './ProfitPill'
@@ -82,6 +82,7 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
       bestFlips,
       speed: sellSpeedByCategory(items),
       fastest: fastestFlips(items, 5),
+      noBoughtDate: soldWithoutBoughtDate(items),
     }
   }, [items])
 
@@ -119,7 +120,7 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
         />
       </div>
 
-      <SellsFast categories={stats.speed} fastest={stats.fastest} onEdit={onEdit} />
+      <SellsFast categories={stats.speed} fastest={stats.fastest} noBoughtDate={stats.noBoughtDate} onEdit={onEdit} />
 
       <ProfitByMonth months={stats.months} olderMonths={stats.olderMonths} undated={stats.undated} />
 
@@ -190,7 +191,7 @@ export default function Dashboard({ items, withdrawals, onEdit, onAddWithdrawal,
             <tbody>
               {stats.categories.map((c) => (
                 <tr key={c.category}>
-                  <td>{c.category}</td>
+                  <td>{categoryName(c.category)}</td>
                   <td>{c.inStock}</td>
                   <td>{peso(c.tied)}</td>
                   <td>{c.sold}</td>
@@ -333,7 +334,8 @@ function ProfitByMonth({ months, olderMonths, undated }) {
 const FEW_SALES = 3
 const pct = (n) => (n == null ? '—' : `${n < 0 ? '−' : ''}${Math.abs(n)}%`)
 
-function SellsFast({ categories, fastest, onEdit }) {
+function SellsFast({ categories, fastest, noBoughtDate, onEdit }) {
+  const [open, setOpen] = useState(null)
   const fastestCat = categories[0]?.avgDays != null ? categories[0].category : null
   return (
     <div className="card">
@@ -344,36 +346,64 @@ function SellsFast({ categories, fastest, onEdit }) {
         <ul className="speed-list">
           {categories.map((c) => {
             const top = c.category === fastestCat
+            const isOpen = open === c.category
+            const panelId = `speed-panel-${c.category.replace(/\W+/g, '-')}`
             return (
-              <li key={c.category} className={top ? 'speed-row top' : 'speed-row'}>
-                <div className="speed-head">
-                  <span className="speed-name">
-                    <CategoryIcon category={c.category} size={16} />
-                    <span>{c.category}</span>
-                    {top && <span className="mchip fresh">Fastest</span>}
-                    {c.sold < FEW_SALES && <span className="mchip">few sales</span>}
+              <li key={c.category} className={['speed-row', top && 'top', isOpen && 'open'].filter(Boolean).join(' ')}>
+                <button
+                  type="button"
+                  className="speed-toggle"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => setOpen(isOpen ? null : c.category)}
+                >
+                  <span className="speed-head">
+                    <span className="speed-name">
+                      <CategoryIcon category={c.category} size={16} />
+                      <span>{categoryName(c.category)}</span>
+                      {top && <span className="mchip fresh">Fastest</span>}
+                      {c.sold < FEW_SALES && <span className="mchip">few sales</span>}
+                    </span>
+                    <span className="speed-right">
+                      <span className="speed-days">
+                        {fmtDays(c.avgDays)}
+                        <small className="muted">avg to sell</small>
+                      </span>
+                      <ChevronDown className="speed-chevron" size={18} aria-hidden="true" />
+                    </span>
                   </span>
-                  <span className="speed-days">
-                    {fmtDays(c.avgDays)}
-                    <small className="muted">avg to sell</small>
+                  <span className="speed-stats">
+                    <Stat label="Sold">{c.sold}</Stat>
+                    {c.avgListedDays != null && <Stat label="Listed → sold">{fmtDays(c.avgListedDays)}</Stat>}
+                    <Stat label="Avg profit" tone={c.avgProfit < 0 ? 'neg' : 'pos'}>{moneyOrLoss(Math.round(c.avgProfit))}</Stat>
+                    <Stat label="ROI" tone={c.roi < 0 ? 'neg' : ''}>{pct(c.roi)}</Stat>
+                    <Stat label="Profit / day" tone={c.profitPerDay < 0 ? 'neg' : ''}>
+                      {c.profitPerDay == null ? '—' : moneyOrLoss(Math.round(c.profitPerDay))}
+                    </Stat>
                   </span>
-                </div>
-                <dl className="speed-stats">
-                  <div><dt>Sold</dt><dd>{c.sold}</dd></div>
-                  {c.avgListedDays != null && <div><dt>Listed → sold</dt><dd>{fmtDays(c.avgListedDays)}</dd></div>}
-                  <div><dt>Avg profit</dt><dd className={c.avgProfit < 0 ? 'neg' : 'pos'}>{moneyOrLoss(Math.round(c.avgProfit))}</dd></div>
-                  <div><dt>ROI</dt><dd className={c.roi < 0 ? 'neg' : ''}>{pct(c.roi)}</dd></div>
-                  <div>
-                    <dt>Profit / day</dt>
-                    <dd className={c.profitPerDay < 0 ? 'neg' : ''}>{c.profitPerDay == null ? '—' : moneyOrLoss(Math.round(c.profitPerDay))}</dd>
-                  </div>
-                </dl>
+                </button>
+                {isOpen && <SoldList id={panelId} items={c.items} onEdit={onEdit} />}
               </li>
             )
           })}
         </ul>
       )}
-      {categories.length > 0 && <p className="muted small speed-note">Days are from bought to sold. ROI is total profit ÷ total cost.</p>}
+      {categories.length > 0 && <p className="muted small speed-note">Days are from bought to sold. ROI is total profit ÷ total cost. Tap a category to see its sales.</p>}
+
+      {noBoughtDate.length > 0 && (
+        <p className="small missing-dates">
+          <span className="warn">
+            {noBoughtDate.length} sold {noBoughtDate.length === 1 ? 'item has' : 'items have'} no bought date, so{' '}
+            {noBoughtDate.length === 1 ? "it's" : "they're"} left out of the day counts:
+          </span>{' '}
+          {noBoughtDate.map((i, idx) => (
+            <span key={i.id}>
+              <button type="button" className="inline-link" onClick={() => onEdit(i)}>{i.name}</button>
+              {idx < noBoughtDate.length - 1 && ', '}
+            </span>
+          ))}
+        </p>
+      )}
 
       <h3 className="subhead fastest-head">Fastest flips</h3>
       {fastest.length === 0 && <p className="muted small">No sales with a bought date yet.</p>}
@@ -394,6 +424,82 @@ function SellsFast({ categories, fastest, onEdit }) {
   )
 }
 
+function Stat({ label, tone, children }) {
+  return (
+    <span className="stat">
+      <span className="stat-label">{label}</span>
+      <span className={`stat-value ${tone || ''}`}>{children}</span>
+    </span>
+  )
+}
+
+const PAGE = 10
+const SORTS = [
+  { key: 'fast', label: 'Fastest' },
+  { key: 'profit', label: 'Most profit' },
+  { key: 'roi', label: 'Best ROI' },
+]
+const numOrNull = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
+const itemRoi = (i) => (Number(i.cost_basis) > 0 && i.profit != null ? Number(i.profit) / Number(i.cost_basis) : null)
+// Missing values always go last, whichever way the list is sorted
+const SORT_VALUE = {
+  fast: (i) => numOrNull(i.days_held),
+  profit: (i) => (i.profit == null ? null : -Number(i.profit)),
+  roi: (i) => { const r = itemRoi(i); return r == null ? null : -r },
+}
+
+// Every sold item in one category, sortable, 10 at a time
+function SoldList({ id, items, onEdit }) {
+  const [sort, setSort] = useState('fast')
+  const [shown, setShown] = useState(PAGE)
+
+  const sorted = useMemo(() => {
+    const val = SORT_VALUE[sort]
+    return [...items].sort((a, b) => {
+      const va = val(a)
+      const vb = val(b)
+      if (va == null || vb == null) return (va == null) - (vb == null)
+      return va - vb || (Number(b.profit) || 0) - (Number(a.profit) || 0)
+    })
+  }, [items, sort])
+
+  return (
+    <div className="sold-list" id={id}>
+      <div className="sort-toggle" role="group" aria-label="Sort sales">
+        {SORTS.map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            className={sort === s.key ? 'tab active' : 'tab'}
+            aria-pressed={sort === s.key}
+            onClick={() => { setSort(s.key); setShown(PAGE) }}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
+      {sorted.slice(0, shown).map((i) => (
+        <button key={i.id} type="button" className="sold-item" onClick={() => onEdit(i)}>
+          <span className="sold-top">
+            <span className="sold-name">{i.name}</span>
+            <ProfitPill profit={i.profit} cost={i.cost_basis} />
+          </span>
+          <span className="sold-meta muted">
+            <span>{i.days_held == null ? 'no bought date' : fmtDays(Number(i.days_held))}</span>
+            <span>{peso(i.cost_basis)} → {peso(i.sold_price)}</span>
+            {i.sold_at && <span>Sold {fmtDate(i.sold_at)}</span>}
+          </span>
+        </button>
+      ))}
+      {sorted.length > shown && (
+        <button type="button" className="btn secondary small show-more" onClick={() => setShown((n) => n + PAGE)}>
+          Show more ({sorted.length - shown} left)
+        </button>
+      )}
+    </div>
+  )
+}
+
 function CapitalByCategory({ categories }) {
   const rows = categories.filter((c) => c.tied > 0)
   const max = rows.length ? Math.max(...rows.map((c) => c.tied)) : 0
@@ -406,7 +512,7 @@ function CapitalByCategory({ categories }) {
           <div className="hbar-row" key={c.category}>
             <span className="hbar-label">
               <CategoryIcon category={c.category} size={14} />
-              {c.category}
+              {categoryName(c.category)}
             </span>
             <span className="hbar-track">
               <span className="hbar-fill" style={{ width: `${(c.tied / max) * 100}%` }} />

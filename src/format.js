@@ -151,9 +151,10 @@ export function sellSpeedByCategory(items) {
   for (const i of items) {
     if (i.status !== 'sold') continue
     const c = i.category || 'uncategorized'
-    byCat[c] ??= { category: c, sold: 0, profit: 0, cost: 0, held: [], listed: [] }
+    byCat[c] ??= { category: c, sold: 0, profit: 0, cost: 0, held: [], listed: [], items: [] }
     const g = byCat[c]
     g.sold += 1
+    g.items.push(i)
     g.profit += num(i.profit) ?? 0
     g.cost += num(i.cost_basis) ?? 0
     if (num(i.days_held) != null) g.held.push({ days: num(i.days_held), profit: num(i.profit) ?? 0 })
@@ -172,6 +173,7 @@ export function sellSpeedByCategory(items) {
         avgProfit: g.profit / g.sold,
         roi: roiPct(g.profit, g.cost),
         profitPerDay: dayTotal ? dayProfit / dayTotal : null,
+        items: g.items,
       }
     })
     .sort((a, b) => (a.avgDays ?? Infinity) - (b.avgDays ?? Infinity) || b.sold - a.sold)
@@ -212,3 +214,23 @@ export function fmtDays(d) {
   if (r === 0) return 'same day'
   return `${r} ${r === 1 ? 'day' : 'days'}`
 }
+
+// ---- Category display names (stored values stay lowercase and raw) -------
+export const CATEGORY_NAMES = {
+  mouse: 'Mouse',
+  keyboard: 'Keyboard',
+  psu: 'Power Supply (PSU)',
+  headset: 'Headset',
+  switches: 'Switches',
+  keycaps: 'Keycaps',
+  uncategorized: 'Uncategorized',
+}
+
+// "psu" → "Power Supply (PSU)"; anything not in the map gets each word capitalized
+export function categoryName(category) {
+  const key = (category || 'uncategorized').trim().toLowerCase()
+  return CATEGORY_NAMES[key] || key.replace(/(^|[\s\-/])(\p{L})/gu, (m, sep, ch) => sep + ch.toUpperCase())
+}
+
+// Sold items with no bought date (left out of the day counts)
+export const soldWithoutBoughtDate = (items) => items.filter((i) => i.status === 'sold' && !i.bought_at)

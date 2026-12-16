@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { STATUS_LABEL, STATUSES, daysSince, fmtDate, isInStock, listingText, needsPriceDrop, peso } from '../format'
+import { STATUS_LABEL, STATUSES, categoryName, daysSince, fmtDate, isInStock, listingText, needsPriceDrop, peso } from '../format'
 import { copyText } from '../clipboard'
 import { Copy } from 'lucide-react'
 import CategoryIcon from './CategoryIcon'
@@ -34,7 +34,7 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
     return items
       .filter((i) => (filter === 'all' ? true : filter === 'active' ? isInStock(i) : i.status === filter))
       .filter((i) =>
-        !q ? true : [i.name, i.brand, i.category].filter(Boolean).some((v) => v.toLowerCase().includes(q))
+        !q ? true : [i.name, i.brand, i.category, i.category && categoryName(i.category)].filter(Boolean).some((v) => v.toLowerCase().includes(q))
       )
       // Items that need a price drop float to the top
       .sort((a, b) => Number(needsPriceDrop(b)) - Number(needsPriceDrop(a)))
@@ -137,7 +137,7 @@ function ItemCard({ item, onEdit, onQuickStatus, onToast }) {
           </h3>
           <span className={`status s-${item.status}`}>{STATUS_LABEL[item.status]}</span>
         </div>
-        <p className="muted small">{[item.brand, item.category, item.condition].filter(Boolean).join(' · ')}</p>
+        <p className="muted small">{[item.brand, item.category && categoryName(item.category), item.condition].filter(Boolean).join(' · ')}</p>
 
         <div className="price-row">
           <div className="price-block">
