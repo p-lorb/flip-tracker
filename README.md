@@ -27,6 +27,8 @@ It runs on the same Supabase project as Lovelyn It and uses the same admin login
 - A short "+₱395 profit" pop when an item is marked sold (it stays still if the device asks for reduced motion)
 - **Saved listings:** each item has a Listing box for its full Marketplace/Carousell post;
   **Copy listing** copies it exactly as written (the button only shows when there's a saved listing)
+- **Relisting:** `repost_count` counts how many times an item was relisted in the app starting Dec 18, 2026;
+  reposts from before that date aren't recorded
 - **Buy check:** works out the most I should pay for an item, given what it can sell for,
   my target profit and shipping. Typing a name shows **past prices** for similar items (what I paid,
   what they sold for, average days to sell and profit), and **Bought it** opens a new item already
