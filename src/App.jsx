@@ -11,7 +11,7 @@ import BuyCheck from './components/BuyCheck'
 import GoalForm from './components/GoalForm'
 import ReserveDialog from './components/ReserveDialog'
 import { usePhotoUrls } from './photos'
-import { BUYER_FIELDS, DEFAULT_MONTHLY_GOAL, STATUS_LABEL, previousValues, fmtDate, peso, signedPeso, thisMonthStats } from './format'
+import { BUYER_FIELDS, DEFAULT_MONTHLY_GOAL, STATUS_LABEL, dateToTimestamp, previousValues, fmtDate, peso, signedPeso, thisMonthStats } from './format'
 
 const UNDO_MS = 6000
 
@@ -160,6 +160,14 @@ export default function App() {
     await changeItem(item, patch, item.status === 'sold' ? 'Sale undone' : `Marked ${STATUS_LABEL[status].toLowerCase()}`)
   }
 
+  async function relistItem(item, date) {
+    const patch = {
+      listed_at: dateToTimestamp(date),
+      repost_count: (Number(item.repost_count) || 0) + 1,
+    }
+    return changeItem(item, patch, 'Item relisted')
+  }
+
   async function deleteWithdrawal(w) {
     if (!window.confirm(`Delete the ${peso(w.amount)} withdrawal from ${fmtDate(w.taken_at)}?`)) return
     setError('')
@@ -222,6 +230,7 @@ export default function App() {
             loading={loading}
             onEdit={(item) => setEditing(item)}
             onQuickStatus={quickStatus}
+            onRelist={relistItem}
             onToast={showToast}
             extras={extras}
             photoUrls={photoUrls}

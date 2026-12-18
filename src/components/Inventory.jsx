@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { STATUS_LABEL, STATUSES, categoryName, conditionLabel, contactHref, daysFromToday, daysSince, fmtDate, fmtMeetup, isInStock, isMeetupToday, meetupLine, needsPriceDrop, peso, upcomingMeetups } from '../format'
+import { STATUS_LABEL, STATUSES, categoryName, conditionLabel, contactHref, daysFromToday, daysSince, fmtDate, fmtMeetup, isInStock, isMeetupToday, meetupLine, needsPriceDrop, peso, todayISO, upcomingMeetups } from '../format'
 import { copyText } from '../clipboard'
 import { Copy, MessageCircle, Phone } from 'lucide-react'
 import CategoryIcon from './CategoryIcon'
@@ -19,7 +19,7 @@ export const TODOS = [
   { key: 'meetups', label: 'Meetups today', test: isMeetupToday, tone: 'today' },
 ]
 
-export default function Inventory({ items, loading, onEdit, onQuickStatus, onToast, month, goal, onEditGoal, extras, photoUrls = {} }) {
+export default function Inventory({ items, loading, onEdit, onQuickStatus, onRelist, onToast, month, goal, onEditGoal, extras, photoUrls = {} }) {
   const [filter, setFilter] = useState('active')
   const [search, setSearch] = useState('')
   const [todo, setTodo] = useState(null)
@@ -136,7 +136,7 @@ export default function Inventory({ items, loading, onEdit, onQuickStatus, onToa
 
       <div className="list">
         {shown.map((item) => (
-          <ItemCard key={item.id} item={item} photoUrl={photoUrls[item.photo_path]?.url} onEdit={onEdit} onQuickStatus={onQuickStatus} onToast={onToast} />
+          <ItemCard key={item.id} item={item} photoUrl={photoUrls[item.photo_path]?.url} onEdit={onEdit} onQuickStatus={onQuickStatus} onRelist={onRelist} onToast={onToast} />
         ))}
       </div>
     </section>
@@ -182,13 +182,31 @@ function ageTone(days) {
   return 'stale'
 }
 
-function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onToast }) {
+function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onRelist, onToast }) {
   const [photoOpen, setPhotoOpen] = useState(false)
-  const drop = needsPriceDrop(item)
-  const sinceChange = daysSince(item.price_changed_at || item.listed_at)
+  const [relisting, setRelisting] = useState(false)
+  const [relistDate, setRelistDate] = useState('')
+  const [savingRelist, setSavingRelist] = useState(false)
+  const repostCount = Number(item.repost_count) || 0
+  const listedDays = item.days_listed ?? daysSince(item.listed_at)
+  const drop = repostCount > 0
+    ? item.status === 'listed' && listedDays !== null && listedDays >= 7
+    : needsPriceDrop(item)
+  const sinceChange = repostCount > 0 ? listedDays : daysSince(item.price_changed_at || item.listed_at)
   const sold = item.status === 'sold'
   const price = sold ? item.sold_price : item.list_price
   const noPrice = !sold && item.list_price == null
+
+  async function saveRelist(event) {
+    event.preventDefault()
+    if (!relistDate || savingRelist) return
+    setSavingRelist(true)
+    try {
+      if (await onRelist(item, relistDate)) setRelisting(false)
+    } finally {
+      setSavingRelist(false)
+    }
+  }
 
   // An item can't be listed without a price, so send the user to the form to add one
   function markListed() {
@@ -218,7 +236,11 @@ function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onToast }) {
   if (isInStock(item) && item.days_held != null) {
     chips.push({ key: 'stock', text: `In stock ${item.days_held}d`, tone: ageTone(item.days_held) })
   }
-  if (item.days_listed != null) chips.push({ key: 'listed', text: `Listed ${item.days_listed}d ago` })
+  if (repostCount > 0) {
+    chips.push({ key: 'listed', text: `Listed ${fmtDate(item.listed_at)} · reposted ${repostCount}×` })
+  } else if (item.days_listed != null) {
+    chips.push({ key: 'listed', text: `Listed ${item.days_listed}d ago` })
+  }
 
   return (
     <article className={drop ? 'item-card flagged' : 'item-card'}>
@@ -300,8 +322,34 @@ function ItemCard({ item, photoUrl, onEdit, onQuickStatus, onToast }) {
         )}
         {item.status === 'listed' && (
           <>
+            <button
+              type="button"
+              className="btn ghost small"
+              onClick={() => { setRelistDate(todayISO()); setRelisting(true) }}
+            >
+              Relist
+            </button>
             <button className="btn ghost small" onClick={() => onQuickStatus(item, 'reserved')}>Reserved</button>
             <button className="btn primary small" onClick={() => onQuickStatus(item, 'sold')}>Sold</button>
+            {relisting && (
+              <form className="form-actions" style={{ flex: '1 0 100%', alignItems: 'end' }} onSubmit={saveRelist}>
+                <label style={{ width: '180px' }}>
+                  Repost date
+                  <input
+                    type="date"
+                    required
+                    value={relistDate}
+                    onChange={(event) => setRelistDate(event.target.value)}
+                  />
+                </label>
+                <button className="btn secondary small" type="submit" disabled={!relistDate || savingRelist}>
+                  {savingRelist ? 'Saving…' : 'Save'}
+                </button>
+                <button className="btn ghost small" type="button" onClick={() => setRelisting(false)} disabled={savingRelist}>
+                  Cancel
+                </button>
+              </form>
+            )}
           </>
         )}
         {item.status === 'reserved' && (
